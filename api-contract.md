@@ -1,0 +1,379 @@
+# 前后端接口约定
+
+## 命名原则
+
+第一版的接口围绕“点击发送一封固定晨报”设计。接口名称要直接反映业务动作，不提前暴露用户系统、偏好设置或定时任务概念。
+
+规则：
+
+- 前端页面调用的接口统一放在 `/api` 下。
+- 对外 API 使用 kebab-case，例如 `/api/send-brief`。
+- 后端内部函数使用 camelCase，例如 `sendDailyBrief`。
+- 返回给前端的状态使用固定枚举，方便 UI 进度栏展示。
+- 所有 API key 只在服务端使用，不能出现在浏览器请求中。
+
+## 第一版前端页面
+
+### 首页
+
+路径：
+
+```text
+/
+```
+
+页面组件建议命名：
+
+- `BriefingConsole`
+- `RecipientForm`
+- `SendProgressRail`
+- `BriefPreview`
+- `SendResultPanel`
+
+页面职责：
+
+- 展示收件邮箱输入框。
+- 点击按钮触发发送。
+- 展示四阶段进度。
+- 展示晨报预览。
+- 展示成功或失败结果。
+
+## 第一版前端调用接口
+
+### 发送今日晨报
+
+接口名称：
+
+```text
+POST /api/send-brief
+```
+
+前端函数建议命名：
+
+```ts
+sendBrief()
+```
+
+用途：
+
+点击按钮后调用。后端会完成检索、生成、渲染和发送整条链路。
+
+请求体：
+
+```json
+{
+  "recipientEmail": "user@example.com"
+}
+```
+
+成功响应：
+
+```json
+{
+  "ok": true,
+  "runId": "brief_2026-05-08_001",
+  "emailId": "email_abc123",
+  "status": "sent",
+  "brief": {
+    "date": "2026-05-08",
+    "title": "科技、全球与足球每日晨报",
+    "openingSummary": "今天的重点摘要。",
+    "sections": [
+      {
+        "key": "tech",
+        "title": "科技",
+        "items": [
+          {
+            "title": "新闻标题",
+            "summary": "新闻摘要。",
+            "whyItMatters": "为什么重要。",
+            "sourceName": "来源名称",
+            "sourceUrl": "https://example.com"
+          }
+        ]
+      }
+    ],
+    "finalTakeaway": "今日重点总结。"
+  }
+}
+```
+
+失败响应：
+
+```json
+{
+  "ok": false,
+  "runId": "brief_2026-05-08_001",
+  "status": "failed",
+  "failedStep": "generate",
+  "errorCode": "DEEPSEEK_INVALID_JSON",
+  "message": "DeepSeek 返回内容不是合法 JSON"
+}
+```
+
+状态枚举：
+
+```ts
+type SendBriefStatus =
+  | "idle"
+  | "searching"
+  | "generating"
+  | "rendering"
+  | "sending"
+  | "sent"
+  | "failed";
+```
+
+失败步骤枚举：
+
+```ts
+type BriefFailedStep =
+  | "validate"
+  | "search"
+  | "generate"
+  | "render"
+  | "send";
+```
+
+## 可选调试接口
+
+这些接口不是第一封邮件的必需项，但开发阶段很有用。如果实现时间紧，可以先不做。
+
+### 仅生成预览
+
+接口名称：
+
+```text
+POST /api/generate-brief-preview
+```
+
+前端函数建议命名：
+
+```ts
+generateBriefPreview()
+```
+
+用途：
+
+只调用智谱搜索和 DeepSeek，不发送邮件。用于调试内容质量。
+
+请求体：
+
+```json
+{
+  "date": "2026-05-08"
+}
+```
+
+响应：
+
+```json
+{
+  "ok": true,
+  "runId": "brief_2026-05-08_preview",
+  "status": "generated",
+  "brief": {}
+}
+```
+
+### 检查服务状态
+
+接口名称：
+
+```text
+GET /api/health
+```
+
+前端函数建议命名：
+
+```ts
+getHealthStatus()
+```
+
+用途：
+
+检查服务端是否运行，以及必要环境变量是否存在。返回时不要泄露 API key 内容。
+
+响应：
+
+```json
+{
+  "ok": true,
+  "service": "daily-brief",
+  "checks": {
+    "resend": "configured",
+    "zhipu": "configured",
+    "deepseek": "configured"
+  }
+}
+```
+
+## 后端内部模块命名
+
+建议目录：
+
+```text
+lib/brief/
+lib/email/
+lib/vendors/
+```
+
+建议模块和函数：
+
+- `lib/brief/send-daily-brief.ts`：主流程入口。
+- `sendDailyBrief()`：执行完整链路。
+- `validateSendBriefInput()`：校验收件邮箱。
+- `buildSearchQueries()`：生成固定主题搜索词。
+- `searchDailyBriefSources()`：调用智谱搜索并整理结果。
+- `generateDailyBrief()`：调用 DeepSeek 生成结构化晨报。
+- `validateDailyBrief()`：校验晨报 JSON 结构。
+- `renderBriefEmailHtml()`：生成邮件 HTML。
+- `sendBriefEmail()`：调用 Resend 发送邮件。
+- `createRunId()`：生成本次执行 ID。
+
+## 供应商适配层接口
+
+### 智谱搜索适配
+
+模块：
+
+```text
+lib/vendors/zhipu-search.ts
+```
+
+函数：
+
+```ts
+searchWithZhipu(query: string): Promise<SearchResult[]>
+```
+
+返回结构：
+
+```ts
+type SearchResult = {
+  title: string;
+  snippet: string;
+  url: string;
+  sourceName?: string;
+  publishedAt?: string;
+};
+```
+
+### DeepSeek 适配
+
+模块：
+
+```text
+lib/vendors/deepseek.ts
+```
+
+函数：
+
+```ts
+generateWithDeepSeek(messages: DeepSeekMessage[]): Promise<string>
+```
+
+说明：
+
+DeepSeek 适配层只负责调用模型并返回原始文本。JSON 解析和业务校验放在 `generateDailyBrief()` 或 `validateDailyBrief()` 中完成。
+
+### Resend 适配
+
+模块：
+
+```text
+lib/vendors/resend.ts
+```
+
+函数：
+
+```ts
+sendWithResend(input: SendEmailInput): Promise<SendEmailResult>
+```
+
+返回结构：
+
+```ts
+type SendEmailResult = {
+  emailId: string;
+};
+```
+
+## 统一数据结构
+
+### 晨报结构
+
+```ts
+type DailyBrief = {
+  date: string;
+  title: string;
+  openingSummary: string;
+  sections: DailyBriefSection[];
+  finalTakeaway: string;
+};
+```
+
+### 栏目结构
+
+```ts
+type DailyBriefSection = {
+  key: "tech" | "world" | "football";
+  title: "科技" | "全球" | "足球";
+  items: DailyBriefItem[];
+};
+```
+
+### 新闻条目结构
+
+```ts
+type DailyBriefItem = {
+  title: string;
+  summary: string;
+  whyItMatters: string;
+  sourceName?: string;
+  sourceUrl: string;
+};
+```
+
+## 前端状态和后端步骤映射
+
+| 后端阶段 | 前端状态 | UI 文案 |
+| --- | --- | --- |
+| `validate` | `idle` 或 `failed` | 校验邮箱 |
+| `search` | `searching` | 正在检索 |
+| `generate` | `generating` | 正在生成 |
+| `render` | `rendering` | 正在排版 |
+| `send` | `sending` | 正在发送 |
+| 完成 | `sent` | 发送成功 |
+| 失败 | `failed` | 发送失败 |
+
+## 错误码
+
+第一版建议固定这些错误码：
+
+- `INVALID_RECIPIENT_EMAIL`
+- `MISSING_RESEND_API_KEY`
+- `MISSING_ZHIPU_API_KEY`
+- `MISSING_DEEPSEEK_API_KEY`
+- `ZHIPU_SEARCH_FAILED`
+- `DEEPSEEK_REQUEST_FAILED`
+- `DEEPSEEK_INVALID_JSON`
+- `BRIEF_SCHEMA_INVALID`
+- `EMAIL_RENDER_FAILED`
+- `RESEND_SEND_FAILED`
+- `UNKNOWN_ERROR`
+
+## 第一版最小接口清单
+
+必须实现：
+
+- `POST /api/send-brief`
+
+建议实现：
+
+- `GET /api/health`
+
+可延后：
+
+- `POST /api/generate-brief-preview`
+

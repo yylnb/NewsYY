@@ -1,158 +1,160 @@
-# Frontend Style Guide
+# 前端样式指南
 
-## Design Direction
+## 设计方向
 
-The first version is a single-purpose briefing console, not a marketing landing page. The first screen should let the user send today's briefing immediately, inspect the generation state, and preview the resulting email.
+第一版不是营销落地页，而是一个单用途的晨报发送控制台。用户进入页面后，第一眼应该看到可操作的发送流程：填写邮箱、点击发送、查看进度、预览晨报、确认邮件是否发送成功。
 
-The interface should feel like a compact editorial desk: calm, information-dense, precise, and readable in the morning. It should avoid oversized hero layouts, decorative cards, and vague product copy.
+整体气质应该接近一个小型新闻编辑台：克制、清晰、信息密度适中，适合早上快速使用。页面不需要大面积宣传文案，也不需要装饰性很强的卡片堆叠。
 
-## Product Mood
+## 产品气质
 
-Keywords:
+关键词：
 
-- Editorial
-- Fast
-- Trustworthy
-- Global
-- Operational
-- Morning-focused
+- 编辑台
+- 快速
+- 可信
+- 全球视角
+- 操作明确
+- 晨间阅读
 
-The page should feel closer to a newsroom control panel than a newsletter signup page.
+视觉上要让用户感觉这是一个在认真处理信息的工具，而不是一个泛泛的 Newsletter 订阅页。
 
-## First Screen Layout
+## 首屏布局
 
-The first viewport should contain the actual workflow:
+首屏必须直接承载核心工作流。
 
-1. Header bar with product name, current Beijing date, and system status.
-2. Main send panel with recipient email input and a primary send button.
-3. Progress rail showing the current step: search, generate, render, send.
-4. Brief preview area split into three columns: Tech, World, Football.
-5. Result panel showing success, failure, and returned email ID.
+必须包含：
 
-Desktop layout:
+1. 顶部状态栏：产品名、北京时间日期、当前环境、最近一次发送状态。
+2. 发送面板：收件邮箱输入框、发送按钮、基础校验提示。
+3. 进度栏：检索、生成、渲染、发送四个步骤。
+4. 晨报预览：科技、全球、足球三个栏目。
+5. 结果面板：成功、失败、邮件 ID、错误原因。
 
-- Use a two-column layout.
-- Left column: send controls and execution status.
-- Right column: briefing preview.
-- Keep controls visible without scrolling on common laptop screens.
+桌面端布局：
 
-Mobile layout:
+- 使用左右两栏。
+- 左栏放发送控制和执行状态。
+- 右栏放晨报预览。
+- 常见笔记本屏幕下，核心按钮和状态不应被折叠到首屏之外。
 
-- Stack controls first, preview second.
-- Keep the send button visible near the email field.
-- Avoid horizontal scrolling.
+移动端布局：
 
-## Typography
+- 控制区在前，预览区在后。
+- 邮箱输入框和发送按钮必须靠近。
+- 禁止横向滚动。
 
-Use a bilingual editorial pairing.
+## 字体标准
 
-- Display and section titles: `Noto Serif SC`, `Source Han Serif SC`, `Songti SC`, serif.
-- UI, forms, buttons, and dense text: `IBM Plex Sans`, `Noto Sans SC`, `Microsoft YaHei`, sans-serif.
-- Code, IDs, timestamps, logs: `JetBrains Mono`, `SFMono-Regular`, Consolas, monospace.
+使用中英文混排友好的编辑型字体组合。
 
-Rules:
+- 标题和栏目名：`Noto Serif SC`, `Source Han Serif SC`, `Songti SC`, serif。
+- UI、表单、按钮、正文：`IBM Plex Sans`, `Noto Sans SC`, `Microsoft YaHei`, sans-serif。
+- 日志、邮件 ID、时间戳：`JetBrains Mono`, `SFMono-Regular`, Consolas, monospace。
 
-- Do not use viewport-based font scaling.
-- Do not use negative letter spacing.
-- Keep button text short.
-- Use tabular numbers for dates, times, and IDs.
-- Use serif type only where it improves editorial hierarchy.
+规则：
 
-## Color System
+- 不使用随视口缩放的字号。
+- 不使用负字距。
+- 按钮文案保持短。
+- 日期、时间、ID 使用等宽数字。
+- 衬线字体只用于增强编辑感和层级感，不用于密集表单。
 
-The palette should avoid a single-hue look. Use a neutral paper base, strong ink text, and three restrained signal colors for content categories.
+## 颜色系统
 
-Core colors:
+颜色体系需要避免单一色调。基础使用纸张色和深墨色，三个栏目使用克制的识别色。
 
-- Ink: near-black text and primary UI.
-- Paper: warm off-white page background.
-- Mist: cool gray panels and borders.
-- Tech: cobalt blue.
-- World: deep green.
-- Football: pitch red.
-- Warning: amber.
-- Danger: crimson.
+核心颜色：
 
-Usage rules:
+- Ink：接近黑色，用于正文和主 UI。
+- Paper：暖白色，用于页面背景。
+- Mist：冷灰色，用于面板、边框和弱背景。
+- Tech：钴蓝色，用于科技栏目。
+- World：深绿色，用于全球栏目。
+- Football：球场红，用于足球栏目。
+- Warning：琥珀色，用于警告。
+- Danger：深红色，用于错误。
 
-- The page background uses Paper.
-- Primary text uses Ink.
-- Panels use Paper or Mist, not pure white everywhere.
-- Category accents are used as labels, borders, icons, and small highlights.
-- Large gradients are not part of the base style.
-- Purple should not be used as a dominant UI color.
+使用规则：
 
-## Components
+- 页面背景使用 Paper。
+- 主文本使用 Ink。
+- 面板使用 Paper 或 Mist，不要到处使用纯白。
+- 栏目色只用于标签、边框、图标和小面积强调。
+- 基础样式不使用大面积渐变。
+- 紫色不能作为主要 UI 色。
 
-### Header
+## 组件标准
 
-The header is a narrow operational bar.
+### 顶部状态栏
 
-Required items:
+顶部状态栏是窄条，不做大型导航。
 
-- Product name.
-- Current date.
-- Environment label when in development.
-- Last send status when available.
+必须包含：
 
-### Send Panel
+- 产品名。
+- 当前北京时间日期。
+- 开发环境标识。
+- 最近一次发送状态。
 
-The send panel is the primary interaction area.
+### 发送面板
 
-Required controls:
+发送面板是第一版最重要的交互区域。
 
-- Recipient email input.
-- Primary send button.
-- Inline validation message.
-- Loading state.
-- Last result state.
+必须包含：
 
-The button should remain stable in size across idle, loading, success, and error states.
+- 收件邮箱输入框。
+- 主发送按钮。
+- 行内校验提示。
+- 发送中状态。
+- 最近一次结果状态。
 
-### Progress Rail
+发送按钮在空闲、加载、成功、失败状态下尺寸必须稳定，不能因为文案变化导致布局跳动。
 
-Use four fixed steps:
+### 进度栏
 
-- Search
-- Generate
-- Render
-- Send
+固定四个步骤：
 
-Each step has these states:
+- Search：调用智谱搜索。
+- Generate：调用 DeepSeek 生成晨报。
+- Render：生成邮件 HTML。
+- Send：调用 Resend 发送。
 
-- Pending
-- Active
-- Done
-- Failed
+每个步骤有四种状态：
 
-### Brief Preview
+- Pending：未开始。
+- Active：进行中。
+- Done：已完成。
+- Failed：失败。
 
-Preview should be structured, not decorative.
+### 晨报预览
 
-Each category section should show:
+预览区要结构化，不做装饰性展示。
 
-- Category label.
-- 3 to 5 headlines.
-- Short summary.
-- Source link.
+每个栏目显示：
 
-On desktop, the three categories can appear as columns. On mobile, they become stacked sections.
+- 栏目标签。
+- 3 到 5 条标题。
+- 简短摘要。
+- 来源链接。
 
-### Result Panel
+桌面端可以三栏展示，移动端改为纵向堆叠。
 
-Result messages should be direct and technical enough for testing.
+### 结果面板
 
-Examples:
+结果文案要足够直接，便于测试阶段排错。
 
-- `Sent: email_abc123`
-- `DeepSeek response was not valid JSON`
-- `Missing RESEND_API_KEY`
+示例：
 
-Avoid vague error messages.
+- `发送成功：email_abc123`
+- `DeepSeek 返回内容不是合法 JSON`
+- `缺少 RESEND_API_KEY`
 
-## Spacing
+不要使用“出错了，请稍后再试”这种无法定位问题的模糊提示。
 
-Use a 4px-based spacing scale.
+## 间距标准
+
+使用 4px 基础间距系统。
 
 - `--space-1`: 4px
 - `--space-2`: 8px
@@ -164,65 +166,64 @@ Use a 4px-based spacing scale.
 - `--space-10`: 40px
 - `--space-12`: 48px
 
-Rules:
+规则：
 
-- Compact controls use 8px to 12px gaps.
-- Major layout sections use 24px to 40px gaps.
-- Do not create nested cards.
-- Do not use decorative empty spacing when the screen should show useful status or preview content.
+- 紧凑控件使用 8px 到 12px 间距。
+- 主要区域之间使用 24px 到 40px 间距。
+- 不做卡片套卡片。
+- 不用空白装饰撑版面，屏幕空间优先给状态和预览内容。
 
-## Radius And Borders
+## 圆角和边框
 
-Cards and panels should use small, practical radius values.
+圆角保持小而实用。
 
-- Small controls: 4px
-- Panels: 6px
-- Repeated content cards: 8px maximum
-- Pills and badges: 999px only when the shape communicates status or category
+- 小控件：4px。
+- 面板：6px。
+- 重复内容卡片：最大 8px。
+- 胶囊标签：只在表达状态或栏目时使用 999px。
 
-Borders should be visible but quiet. Prefer 1px borders using the Mist color scale.
+边框使用 1px，颜色来自 Mist 色阶。边框应该可见但不抢注意力。
 
-## Shadows
+## 阴影
 
-Use shadows sparingly.
+阴影只用于少量层级表达。
 
-Allowed:
+允许：
 
-- One low shadow for elevated panels.
-- Focus rings for keyboard navigation.
-- No heavy floating shadows.
+- 面板使用一层低强度阴影。
+- 键盘聚焦使用清晰 focus ring。
+- 不使用厚重悬浮阴影。
 
-## Motion
+## 动效
 
-Motion should clarify process state.
+动效只服务于状态变化。
 
-Allowed:
+允许：
 
-- Button loading spinner.
-- Progress step transition.
-- Preview fade-in after generation.
-- Error shake is not recommended.
+- 按钮 loading 动画。
+- 进度步骤状态切换。
+- 晨报预览生成后的淡入。
 
-Rules:
+规则：
 
-- Respect `prefers-reduced-motion`.
-- Keep transitions under 180ms for controls.
-- Use motion only on state changes.
+- 尊重 `prefers-reduced-motion`。
+- 控件状态动画控制在 180ms 以内。
+- 不做无意义循环动画。
 
-## Accessibility
+## 可访问性
 
-Minimum standard:
+最低标准：
 
-- All controls must be keyboard accessible.
-- Visible focus states are required.
-- Color must not be the only state indicator.
-- Form errors must be connected to the input.
-- Button loading state must expose `aria-busy`.
-- Success and error messages should use `aria-live`.
+- 所有控件都能键盘操作。
+- 必须有可见聚焦态。
+- 颜色不能是唯一状态标识。
+- 表单错误需要和输入框关联。
+- 按钮 loading 状态需要暴露 `aria-busy`。
+- 成功和失败消息使用 `aria-live`。
 
-## CSS Architecture
+## CSS 架构
 
-Use this structure when the Next.js app is created:
+创建 Next.js 项目后，推荐结构：
 
 ```text
 app/globals.css
@@ -231,58 +232,58 @@ styles/base.css
 styles/components.css
 ```
 
-First version can import only `design-tokens.css` into `globals.css`, then add component styles as the UI grows.
+第一版可以先只在 `app/globals.css` 中引入 `styles/design-tokens.css`，等页面组件变多后再拆 `base.css` 和 `components.css`。
 
-Naming rules:
+命名规则：
 
-- Use semantic class names for reusable UI: `.send-panel`, `.brief-preview`, `.progress-rail`.
-- Use data attributes for states: `[data-state="active"]`, `[data-status="error"]`.
-- Avoid one-off class names that encode visual values.
-- Keep API status names aligned with UI states.
+- 复用 UI 使用语义类名，例如 `.send-panel`、`.brief-preview`、`.progress-rail`。
+- 状态使用 data attribute，例如 `[data-state="active"]`、`[data-status="error"]`。
+- 不使用表达视觉值的一次性类名。
+- API 状态名要和 UI 状态名保持一致。
 
-## Tailwind Usage
+## Tailwind 使用规则
 
-Tailwind can be used for layout speed, but design tokens remain the source of truth.
+Tailwind 可以用于快速布局，但设计变量仍然是唯一标准。
 
-Rules:
+规则：
 
-- Map CSS variables into Tailwind theme values later.
-- Avoid arbitrary colors in component markup.
-- Avoid long class strings for complex components.
-- Extract repeated patterns into components.
+- 后续把 CSS 变量映射进 Tailwind theme。
+- 组件中避免直接写任意颜色值。
+- 复杂组件不要堆过长 class 字符串。
+- 重复样式抽成组件或语义类。
 
-## Responsive Breakpoints
+## 响应式断点
 
-Use these breakpoints:
+断点标准：
 
-- Mobile: below 640px
-- Tablet: 640px to 1023px
-- Desktop: 1024px and above
-- Wide: 1280px and above
+- Mobile：640px 以下。
+- Tablet：640px 到 1023px。
+- Desktop：1024px 及以上。
+- Wide：1280px 及以上。
 
-Layout behavior:
+布局规则：
 
-- Below 640px: single column.
-- 640px to 1023px: stacked sections with denser preview.
-- 1024px and above: two-column console layout.
-- 1280px and above: constrain content width, do not stretch lines too wide.
+- 640px 以下：单列。
+- 640px 到 1023px：分区纵向排列，预览区更紧凑。
+- 1024px 及以上：两栏控制台布局。
+- 1280px 及以上：限制内容最大宽度，不让文本行过长。
 
-## Email Preview Considerations
+## 邮件预览标准
 
-The web preview and email HTML do not need identical CSS, but they should share the same content hierarchy:
+网页预览和邮件 HTML 不需要完全共用 CSS，但内容层级必须一致：
 
-- Date
-- Opening summary
-- Tech
-- World
-- Football
-- Final takeaway
-- Sources
+- 日期。
+- 开场摘要。
+- 科技栏目。
+- 全球栏目。
+- 足球栏目。
+- 今日重点总结。
+- 来源链接。
 
-Email styling must be more conservative:
+邮件样式需要更保守：
 
-- Inline CSS where needed.
-- Table-safe layout if necessary.
-- No interactive states.
-- No external font dependency.
+- 必要时使用内联 CSS。
+- 必要时使用兼容邮箱客户端的表格布局。
+- 不使用交互状态。
+- 不依赖外部字体。
 
