@@ -1,0 +1,73 @@
+const REQUIRED_ENV_KEYS = [
+  "RESEND_API_KEY",
+  "ZHIPU_API_KEY",
+  "DEEPSEEK_API_KEY",
+  "TEST_RECIPIENT_EMAIL",
+  "EMAIL_FROM",
+] as const;
+
+type RequiredEnvKey = (typeof REQUIRED_ENV_KEYS)[number];
+
+export function getRequiredEnvStatus() {
+  return REQUIRED_ENV_KEYS.reduce<Record<RequiredEnvKey, boolean>>((acc, key) => {
+    acc[key] = Boolean(process.env[key]?.trim());
+    return acc;
+  }, {} as Record<RequiredEnvKey, boolean>);
+}
+
+export function getHealthChecks() {
+  const envStatus = getRequiredEnvStatus();
+
+  return {
+    resend: envStatus.RESEND_API_KEY ? "configured" : "missing",
+    zhipu: envStatus.ZHIPU_API_KEY ? "configured" : "missing",
+    deepseek: envStatus.DEEPSEEK_API_KEY ? "configured" : "missing",
+    testRecipient: envStatus.TEST_RECIPIENT_EMAIL ? "configured" : "missing",
+    emailFrom: envStatus.EMAIL_FROM ? "configured" : "missing",
+    mockMode: isMockModeEnabled() ? "enabled" : "disabled",
+  };
+}
+
+export function isMockModeEnabled() {
+  return process.env.USE_MOCK_SERVICES?.trim().toLowerCase() === "true";
+}
+
+export function getDefaultRecipientEmail() {
+  return process.env.TEST_RECIPIENT_EMAIL?.trim() ?? "";
+}
+
+export function getAppEnvironmentLabel() {
+  if (process.env.VERCEL_ENV) {
+    return process.env.VERCEL_ENV;
+  }
+
+  return process.env.NODE_ENV ?? "development";
+}
+
+export function getBackendPort() {
+  const rawPort = process.env.BACKEND_PORT?.trim();
+  const parsedPort = Number(rawPort);
+
+  if (!rawPort || Number.isNaN(parsedPort) || parsedPort <= 0) {
+    return 3001;
+  }
+
+  return parsedPort;
+}
+
+export function getAllowedOrigins() {
+  const value = process.env.FRONTEND_ORIGIN?.trim();
+
+  if (!value) {
+    return ["http://localhost:3000"];
+  }
+
+  return value
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+export function getPublicApiBaseUrl() {
+  return process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || `http://localhost:${getBackendPort()}`;
+}

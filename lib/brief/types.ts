@@ -1,0 +1,68 @@
+export type BriefSectionKey = "tech" | "world" | "football";
+
+export type SendBriefStatus =
+  | "idle"
+  | "searching"
+  | "generating"
+  | "rendering"
+  | "sending"
+  | "sent"
+  | "failed";
+
+export type BriefFailedStep =
+  | "validate"
+  | "search"
+  | "generate"
+  | "render"
+  | "send";
+
+export type DailyBriefItem = {
+  title: string;
+  summary: string;
+  whyItMatters: string;
+  sourceName?: string;
+  sourceUrl: string;
+};
+
+export type DailyBriefSection = {
+  key: BriefSectionKey;
+  title: "科技" | "全球" | "足球";
+  items: DailyBriefItem[];
+};
+
+export type DailyBrief = {
+  date: string;
+  title: string;
+  openingSummary: string;
+  sections: DailyBriefSection[];
+  finalTakeaway: string;
+};
+
+export type SendBriefSuccessResponse = {
+  ok: true;
+  runId: string;
+  emailId: string;
+  status: "sent";
+  brief: DailyBrief;
+};
+
+export type SendBriefErrorCode =
+  | "INVALID_RECIPIENT_EMAIL"
+  | "MISSING_RESEND_API_KEY"
+  | "MISSING_ZHIPU_API_KEY"
+  | "MISSING_DEEPSEEK_API_KEY"
+  | "RESEND_SEND_FAILED"
+  | "UNKNOWN_ERROR";
+
+export type SendBriefErrorResponse = {
+  ok: false;
+  runId: string;
+  status: "failed";
+  failedStep: BriefFailedStep;
+  errorCode: SendBriefErrorCode;
+  message: string;
+};
+
+export type SendBriefResponse = SendBriefSuccessResponse | SendBriefErrorResponse;
+
+export type StepState = "pending" | "active" | "done" | "failed";
