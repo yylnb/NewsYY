@@ -1,5 +1,11 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import type { PublicUser, SubscriptionStatus } from "./types.ts";
+import type {
+  ContentStyle,
+  PublicUser,
+  SubscriptionStatus,
+  TopicPreset,
+  UserBriefPreferences,
+} from "./types.ts";
 import { hasDatabaseConnectionString } from "../brief/send-records.ts";
 import { getAuthSecret, isMockModeEnabled } from "../config/env.ts";
 import { getPrismaClient } from "../db/prisma.ts";
@@ -7,6 +13,13 @@ import { sendWithResend } from "../vendors/resend.ts";
 
 const LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+type BriefPreferencesInput = Partial<{
+  topicPreset: unknown;
+  includeKeywords: unknown;
+  excludeKeywords: unknown;
+  contentStyle: unknown;
+}>;
 
 export class AuthError extends Error {
   constructor(
@@ -162,6 +175,23 @@ export async function setUserSubscriptionStatus(
   return toPublicUser(user);
 }
 
+export async function updateUserBriefPreferences(
+  userId: string,
+  preferencesInput: BriefPreferencesInput,
+) {
+  ensureDatabaseConfigured();
+  const preferences = normalizeBriefPreferences(preferencesInput);
+  const prisma = getPrismaClient();
+  const user = await prisma.user.update({
+    where: {
+      id: userId,
+    },
+    data: preferences,
+  });
+
+  return toPublicUser(user);
+}
+
 export async function unsubscribeByToken(token: string) {
   ensureDatabaseConfigured();
   const normalizedToken = token.trim();
@@ -216,6 +246,50 @@ function normalizeAndValidateEmail(emailInput: string) {
   return email;
 }
 
+function normalizeBriefPreferences(input: BriefPreferencesInput): UserBriefPreferences {
+  return {
+    topicPreset: normalizeTopicPreset(input.topicPreset),
+    includeKeywords: normalizeKeywordText(input.includeKeywords),
+    excludeKeywords: normalizeKeywordText(input.excludeKeywords),
+    contentStyle: normalizeContentStyle(input.contentStyle),
+  };
+}
+
+function normalizeTopicPreset(value: unknown): TopicPreset {
+  if (
+    value === "tech_focus" ||
+    value === "world_focus" ||
+    value === "football_focus" ||
+    value === "balanced"
+  ) {
+    return value;
+  }
+
+  return "balanced";
+}
+
+function normalizeContentStyle(value: unknown): ContentStyle {
+  if (value === "deep" || value === "investment" || value === "football" || value === "brief") {
+    return value;
+  }
+
+  return "brief";
+}
+
+function normalizeKeywordText(value: unknown) {
+  if (typeof value !== "string") {
+    return "";
+  }
+
+  return value
+    .split(/[,，\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 20)
+    .join("，")
+    .slice(0, 300);
+}
+
 function readBearerToken(authHeader: string | undefined) {
   if (!authHeader?.startsWith("Bearer ")) {
     return "";
@@ -263,14 +337,26 @@ function toPublicUser(user: {
   email: string;
   subscriptionStatus: string;
   unsubscribeToken: string;
+  topicPreset?: string;
+  includeKeywords?: string | null;
+  excludeKeywords?: string | null;
+  contentStyle?: string;
   createdAt: Date;
   lastLoginAt: Date | null;
 }): PublicUser {
+  const preferences = normalizeBriefPreferences({
+    topicPreset: user.topicPreset,
+    includeKeywords: user.includeKeywords ?? "",
+    excludeKeywords: user.excludeKeywords ?? "",
+    contentStyle: user.contentStyle,
+  });
+
   return {
     id: user.id,
     email: user.email,
     subscriptionStatus: user.subscriptionStatus === "paused" ? "paused" : "active",
     unsubscribeToken: user.unsubscribeToken,
+    preferences,
     createdAt: user.createdAt.toISOString(),
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
   };

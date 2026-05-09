@@ -6,8 +6,10 @@ import {
   requestEmailLoginCode,
   setUserSubscriptionStatus,
   unsubscribeByToken,
+  updateUserBriefPreferences,
   verifyEmailLoginCode,
 } from "../lib/auth/service.ts";
+import type { UserBriefPreferences } from "../lib/auth/types.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import { getSendRecord, hasDatabaseConnectionString, listSendRecords } from "../lib/brief/send-records.ts";
 import { getBackendPublicUrl, getHealthChecks, getAllowedOrigins, getBackendPort } from "../lib/config/env.ts";
@@ -72,6 +74,26 @@ export function createBackendServer() {
         const updatedUser = await setUserSubscriptionStatus(user.id, status);
         return sendJson(response, 200, {
           ok: true,
+          user: updatedUser,
+        });
+      }
+
+      if (request.method === "GET" && requestUrl.pathname === "/api/preferences") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        return sendJson(response, 200, {
+          ok: true,
+          preferences: user.preferences,
+          user,
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/preferences") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const body = (await readJsonBody(request)) as Partial<UserBriefPreferences> | null;
+        const updatedUser = await updateUserBriefPreferences(user.id, body ?? {});
+        return sendJson(response, 200, {
+          ok: true,
+          preferences: updatedUser.preferences,
           user: updatedUser,
         });
       }
@@ -146,6 +168,7 @@ export function createBackendServer() {
 
           const result = await sendDailyBrief(user.email, {
             userId: user.id,
+            preferences: user.preferences,
             unsubscribeUrl: createUnsubscribeUrl(user.unsubscribeToken),
           });
           return sendJson(response, result.ok ? 200 : 400, result);

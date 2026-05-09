@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
   MeResponse,
+  PreferencesResponse,
   PublicUser,
   RequestLoginCodeResponse,
+  UserBriefPreferences,
   VerifyLoginCodeResponse,
 } from "@/lib/auth/types";
 import type {
@@ -69,6 +71,27 @@ const INITIAL_BRIEF: DailyBrief = {
   finalTakeaway: "第 0 版先建立骨架，第 1 版再接真实服务。",
 };
 
+const DEFAULT_PREFERENCES: UserBriefPreferences = {
+  topicPreset: "balanced",
+  includeKeywords: "",
+  excludeKeywords: "",
+  contentStyle: "brief",
+};
+
+const TOPIC_OPTIONS = [
+  { value: "balanced", label: "均衡覆盖" },
+  { value: "tech_focus", label: "科技优先" },
+  { value: "world_focus", label: "全球优先" },
+  { value: "football_focus", label: "足球优先" },
+] as const;
+
+const STYLE_OPTIONS = [
+  { value: "brief", label: "简报型" },
+  { value: "deep", label: "深读型" },
+  { value: "investment", label: "投资型" },
+  { value: "football", label: "足球专版" },
+] as const;
+
 export function BriefingConsole({
   apiBaseUrl,
   defaultRecipientEmail,
@@ -91,6 +114,9 @@ export function BriefingConsole({
   const [user, setUser] = useState<PublicUser | null>(null);
   const [authMessage, setAuthMessage] = useState("登录后会以你的账号邮箱发送，并记录到用户名下。");
   const [authStatus, setAuthStatus] = useState<"idle" | "loading" | "failed">("idle");
+  const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
+  const [preferenceStatus, setPreferenceStatus] = useState<"idle" | "saving" | "failed">("idle");
+  const [preferenceMessage, setPreferenceMessage] = useState("保存后，下一次手动或定时发送都会使用这些偏好。");
 
   useEffect(() => {
     const storedToken = window.localStorage.getItem("newsyy.authToken") ?? "";
@@ -193,6 +219,7 @@ export function BriefingConsole({
       }
 
       setUser(payload.user);
+      setPreferences(payload.user.preferences);
       setRecipientEmail(payload.user.email);
       setAuthEmail(payload.user.email);
       setAuthMessage("已恢复登录会话。");
@@ -200,6 +227,7 @@ export function BriefingConsole({
       window.localStorage.removeItem("newsyy.authToken");
       setAuthToken("");
       setUser(null);
+      setPreferences(DEFAULT_PREFERENCES);
       setAuthMessage("登录会话已失效，请重新获取验证码。");
     }
   }
@@ -251,6 +279,7 @@ export function BriefingConsole({
       window.localStorage.setItem("newsyy.authToken", payload.token);
       setAuthToken(payload.token);
       setUser(payload.user);
+      setPreferences(payload.user.preferences);
       setRecipientEmail(payload.user.email);
       setLoginCode("");
       setAuthStatus("idle");
@@ -285,6 +314,7 @@ export function BriefingConsole({
       }
 
       setUser(payload.user);
+      setPreferences(payload.user.preferences);
       setAuthStatus("idle");
       setAuthMessage(nextStatus === "active" ? "订阅已启用。" : "订阅已暂停，定时任务会跳过该用户。");
     } catch (error) {
@@ -297,7 +327,43 @@ export function BriefingConsole({
     window.localStorage.removeItem("newsyy.authToken");
     setAuthToken("");
     setUser(null);
+    setPreferences(DEFAULT_PREFERENCES);
     setAuthMessage("已退出登录。");
+  }
+
+  async function savePreferences(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!authToken || !user) {
+      return;
+    }
+
+    setPreferenceStatus("saving");
+    setPreferenceMessage("");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/preferences"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(preferences),
+      });
+      const payload = (await response.json()) as PreferencesResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setUser(payload.user);
+      setPreferences(payload.preferences);
+      setPreferenceStatus("idle");
+      setPreferenceMessage("偏好已保存，下一次发送会生效。");
+    } catch (error) {
+      setPreferenceStatus("failed");
+      setPreferenceMessage(error instanceof Error ? error.message : "偏好保存失败");
+    }
   }
 
   return (
@@ -397,6 +463,97 @@ export function BriefingConsole({
                 {authStatus === "loading" ? "处理中..." : authMessage}
               </p>
             </section>
+
+            {user ? (
+              <form className="preference-box stack-md" onSubmit={savePreferences}>
+                <div className="stack-sm">
+                  <p className="meta-text">Version 5 / Preferences</p>
+                  <h2 className="section-title">偏好设置</h2>
+                </div>
+                <div className="preference-grid">
+                  <label className="stack-sm" htmlFor="topic-preset">
+                    <span className="field-label">主题选择</span>
+                    <select
+                      id="topic-preset"
+                      className="text-input state-transition"
+                      value={preferences.topicPreset}
+                      onChange={(event) =>
+                        setPreferences((current) => ({
+                          ...current,
+                          topicPreset: event.target.value as UserBriefPreferences["topicPreset"],
+                        }))
+                      }
+                    >
+                      {TOPIC_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="stack-sm" htmlFor="content-style">
+                    <span className="field-label">内容风格</span>
+                    <select
+                      id="content-style"
+                      className="text-input state-transition"
+                      value={preferences.contentStyle}
+                      onChange={(event) =>
+                        setPreferences((current) => ({
+                          ...current,
+                          contentStyle: event.target.value as UserBriefPreferences["contentStyle"],
+                        }))
+                      }
+                    >
+                      {STYLE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <label className="stack-sm" htmlFor="include-keywords">
+                  <span className="field-label">关注关键词</span>
+                  <textarea
+                    id="include-keywords"
+                    className="text-input textarea-input state-transition"
+                    value={preferences.includeKeywords}
+                    onChange={(event) =>
+                      setPreferences((current) => ({
+                        ...current,
+                        includeKeywords: event.target.value,
+                      }))
+                    }
+                    placeholder="例如：OpenAI，英伟达，利率，阿森纳"
+                    rows={3}
+                  />
+                </label>
+                <label className="stack-sm" htmlFor="exclude-keywords">
+                  <span className="field-label">排除关键词</span>
+                  <textarea
+                    id="exclude-keywords"
+                    className="text-input textarea-input state-transition"
+                    value={preferences.excludeKeywords}
+                    onChange={(event) =>
+                      setPreferences((current) => ({
+                        ...current,
+                        excludeKeywords: event.target.value,
+                      }))
+                    }
+                    placeholder="例如：娱乐，博彩，八卦"
+                    rows={3}
+                  />
+                </label>
+                <div className="button-row">
+                  <button className="primary-button state-transition" type="submit" disabled={preferenceStatus === "saving"}>
+                    {preferenceStatus === "saving" ? "正在保存" : "保存偏好"}
+                  </button>
+                </div>
+                <p className="helper-text" data-status={preferenceStatus === "failed" ? "error" : "idle"}>
+                  {preferenceMessage}
+                </p>
+              </form>
+            ) : null}
 
             <form className="recipient-form" onSubmit={handleSubmit}>
               <label className="stack-sm" htmlFor="recipient-email">

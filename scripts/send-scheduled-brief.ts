@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { listActiveSubscribedUsers } from "../lib/auth/service.ts";
+import type { UserBriefPreferences } from "../lib/auth/types.ts";
 import { getBeijingDate } from "../lib/brief/date.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import {
@@ -77,6 +78,7 @@ export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
           date,
           recipientEmail: user.email,
           userId: user.id,
+          preferences: user.preferences,
           unsubscribeUrl: createUnsubscribeUrl(user.unsubscribeToken),
           maxAttempts,
           retryDelayMs,
@@ -116,6 +118,7 @@ async function sendScheduledBriefToRecipient({
   date,
   recipientEmail,
   userId,
+  preferences,
   unsubscribeUrl,
   maxAttempts,
   retryDelayMs,
@@ -123,6 +126,7 @@ async function sendScheduledBriefToRecipient({
   date: string;
   recipientEmail: string;
   userId?: string;
+  preferences?: UserBriefPreferences;
   unsubscribeUrl?: string;
   maxAttempts: number;
   retryDelayMs: number;
@@ -165,6 +169,7 @@ async function sendScheduledBriefToRecipient({
     const result = await sendDailyBrief(recipientEmail, {
       idempotencyKey,
       userId,
+      preferences,
       unsubscribeUrl,
     });
 

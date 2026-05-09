@@ -7,6 +7,7 @@ import type {
   SendBriefResponse,
   SendBriefSuccessResponse,
 } from "./types.ts";
+import type { UserBriefPreferences } from "../auth/types.ts";
 import { createMockBrief } from "./mock-brief.ts";
 import {
   createSendRecord,
@@ -25,9 +26,17 @@ import { getBeijingDate } from "./date.ts";
 
 export type SendDailyBriefOptions = {
   idempotencyKey?: string;
+  preferences?: UserBriefPreferences;
   runId?: string;
   userId?: string;
   unsubscribeUrl?: string;
+};
+
+const DEFAULT_PREFERENCES: UserBriefPreferences = {
+  topicPreset: "balanced",
+  includeKeywords: "",
+  excludeKeywords: "",
+  contentStyle: "brief",
 };
 
 export function createRunId() {
@@ -71,7 +80,7 @@ export async function sendDailyBrief(
       "search",
       "ZHIPU_SEARCH_FAILED",
       "智谱搜索失败",
-      () => searchDailyBriefSources(date),
+      () => searchDailyBriefSources(date, options.preferences),
     );
 
     await markGenerationStarted(runId);
@@ -80,7 +89,7 @@ export async function sendDailyBrief(
       "generate",
       "DEEPSEEK_REQUEST_FAILED",
       "DeepSeek 生成失败",
-      () => generateDailyBrief(runId, date, searchResults),
+      () => generateDailyBrief(runId, date, searchResults, options.preferences),
     );
     await markGenerationSucceeded(runId, brief);
 
@@ -167,14 +176,18 @@ function ensureConfigured(runId: string) {
   }
 }
 
-async function searchDailyBriefSources(date: string): Promise<SectionSearchResults[]> {
-  const queries = buildSearchQueries(date);
+async function searchDailyBriefSources(
+  date: string,
+  preferencesInput?: UserBriefPreferences,
+): Promise<SectionSearchResults[]> {
+  const preferences = resolvePreferences(preferencesInput);
+  const queries = buildSearchQueries(date, preferences);
   const results = await Promise.all(
     queries.map(async (section) => ({
       key: section.key,
       title: section.title,
       query: section.queries[0].query,
-      results: await searchSectionWithFallback(section),
+      results: await searchSectionWithFallback(section, preferences),
     })),
   );
 
@@ -187,35 +200,60 @@ async function searchDailyBriefSources(date: string): Promise<SectionSearchResul
   return results;
 }
 
-function buildSearchQueries(date: string) {
+function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
+  const techFocus = preferences.topicPreset === "tech_focus" ? " 重点关注 AI 芯片 大模型 创业公司 产品发布" : "";
+  const worldFocus = preferences.topicPreset === "world_focus" ? " 重点关注 国际新闻 宏观经济 政策 市场动态" : "";
+  const footballFocus =
+    preferences.topicPreset === "football_focus" || preferences.contentStyle === "football"
+      ? " 重点关注 五大联赛 欧冠 转会 国家队"
+      : "";
+
   return [
     {
       key: "tech" as const,
       title: "科技" as const,
       queries: [
-        { query: `${date} 最近24小时 AI 互联网 芯片 创业公司 重要科技新闻`, recencyFilter: "oneDay" },
-        { query: `最近24小时 AI 互联网 芯片 创业公司 重要科技新闻`, recencyFilter: "oneDay" },
-        { query: `AI 互联网 芯片 创业公司 重要科技新闻`, recencyFilter: undefined },
+        {
+          query: `${date} 最近24小时 AI 互联网 芯片 创业公司 重要科技新闻${techFocus}`,
+          recencyFilter: "oneDay",
+        },
+        {
+          query: `最近24小时 AI 互联网 芯片 创业公司 重要科技新闻${techFocus}`,
+          recencyFilter: "oneDay",
+        },
+        { query: `AI 互联网 芯片 创业公司 重要科技新闻${techFocus}`, recencyFilter: undefined },
       ],
     },
     {
       key: "world" as const,
       title: "全球" as const,
       queries: [
-        { query: `${date} 最近24小时 国际政治 宏观经济 地缘冲突 全球重要新闻`, recencyFilter: "oneDay" },
-        { query: `最近24小时 国际政治 宏观经济 地缘冲突 全球重要新闻`, recencyFilter: "oneDay" },
-        { query: `最近24小时 国际新闻 环球要闻 突发 国际局势`, recencyFilter: "oneDay" },
-        { query: `国际政治 宏观经济 地缘冲突 全球重要新闻`, recencyFilter: undefined },
-        { query: `国际新闻 环球要闻 国际局势`, recencyFilter: undefined },
+        {
+          query: `${date} 最近24小时 国际新闻 宏观经济 政策 市场 全球要闻${worldFocus}`,
+          recencyFilter: "oneDay",
+        },
+        {
+          query: `最近24小时 国际新闻 宏观经济 政策 市场 全球要闻${worldFocus}`,
+          recencyFilter: "oneDay",
+        },
+        { query: `最近24小时 国际新闻 环球要闻 重要政策 国际市场${worldFocus}`, recencyFilter: "oneDay" },
+        { query: `国际新闻 宏观经济 政策 市场 全球要闻${worldFocus}`, recencyFilter: undefined },
+        { query: `国际新闻 环球要闻 国际市场 重点事件${worldFocus}`, recencyFilter: undefined },
       ],
     },
     {
       key: "football" as const,
       title: "足球" as const,
       queries: [
-        { query: `${date} 最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程`, recencyFilter: "oneDay" },
-        { query: `最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程`, recencyFilter: "oneDay" },
-        { query: `五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程`, recencyFilter: undefined },
+        {
+          query: `${date} 最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程${footballFocus}`,
+          recencyFilter: "oneDay",
+        },
+        {
+          query: `最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程${footballFocus}`,
+          recencyFilter: "oneDay",
+        },
+        { query: `五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程${footballFocus}`, recencyFilter: undefined },
       ],
     },
   ];
@@ -225,17 +263,35 @@ async function searchSectionWithFallback(section: {
   key: "tech" | "world" | "football";
   title: "科技" | "全球" | "足球";
   queries: Array<{ query: string; recencyFilter?: string }>;
-}) {
+}, preferences: UserBriefPreferences) {
   const merged = new Map<string, SectionSearchResults["results"][number]>();
+  let lastError: Error | null = null;
 
   for (const queryConfig of section.queries) {
-    const results = await searchWithZhipuRequest({
-      query: queryConfig.query,
-      count: 10,
-      recencyFilter: queryConfig.recencyFilter,
-    });
+    let results: SectionSearchResults["results"];
+
+    try {
+      results = await searchWithZhipuRequest({
+        query: queryConfig.query,
+        count: 10,
+        recencyFilter: queryConfig.recencyFilter,
+      });
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("未知智谱搜索错误");
+      console.error("[zhipu-search] query blocked or failed", {
+        section: section.key,
+        query: queryConfig.query,
+        recencyFilter: queryConfig.recencyFilter ?? null,
+        message: lastError.message,
+      });
+      continue;
+    }
 
     for (const item of results) {
+      if (isExcludedByPreferences(item, preferences)) {
+        continue;
+      }
+
       const dedupeKey = item.url || item.title;
       if (!merged.has(dedupeKey)) {
         merged.set(dedupeKey, item);
@@ -247,14 +303,20 @@ async function searchSectionWithFallback(section: {
     }
   }
 
-  return Array.from(merged.values()).slice(0, 5);
+  if (merged.size === 0 && lastError) {
+    throw lastError;
+  }
+
+  return rankResultsByPreferences(Array.from(merged.values()), preferences).slice(0, 5);
 }
 
 async function generateDailyBrief(
   runId: string,
   date: string,
   searchResults: SectionSearchResults[],
+  preferencesInput?: UserBriefPreferences,
 ): Promise<DailyBrief> {
+  const preferences = resolvePreferences(preferencesInput);
   const rawText = await generateWithDeepSeek([
     {
       role: "system",
@@ -263,7 +325,7 @@ async function generateDailyBrief(
     },
     {
       role: "user",
-      content: buildWritingPrompt(date, searchResults),
+      content: buildWritingPrompt(date, searchResults, preferences),
     },
   ]);
 
@@ -271,12 +333,21 @@ async function generateDailyBrief(
   return validateDailyBrief(runId, parsed);
 }
 
-function buildWritingPrompt(date: string, searchResults: SectionSearchResults[]) {
+function buildWritingPrompt(
+  date: string,
+  searchResults: SectionSearchResults[],
+  preferences: UserBriefPreferences,
+) {
   return `
 请根据以下搜索结果生成一份中文每日晨报。
 
 固定主题：科技、全球新闻、足球。
 日期：${date}，使用北京时间。
+用户偏好：
+- 主题选择：${describeTopicPreset(preferences.topicPreset)}
+- 关注关键词：${preferences.includeKeywords || "无"}
+- 排除关键词：${preferences.excludeKeywords || "无"}
+- 内容风格：${describeContentStyle(preferences.contentStyle)}
 
 要求：
 1. 输出必须是一个 JSON object。
@@ -305,11 +376,113 @@ function buildWritingPrompt(date: string, searchResults: SectionSearchResults[])
 3. sections 必须包含 tech、world、football 三个栏目。
 4. 优先每个栏目 3 到 5 条；如果某个栏目提供的搜索结果不足 3 条，可以输出 1 到 2 条，但不能编造。
 5. 每条 sourceUrl 必须来自下面搜索结果，不能编造。
-6. 语言简洁，适合早晨邮件快速阅读。
+6. 语言必须符合用户选择的内容风格，但 JSON 结构保持稳定。
+7. 如果搜索结果命中排除关键词，除非该新闻对公共影响极大，否则不要选入最终晨报。
+8. 关注关键词用于提高已有候选内容的选题优先级，不代表可以脱离搜索结果编造内容。
 
 搜索结果：
 ${JSON.stringify(searchResults, null, 2)}
 `;
+}
+
+function resolvePreferences(input: UserBriefPreferences | undefined): UserBriefPreferences {
+  return {
+    topicPreset: input?.topicPreset ?? DEFAULT_PREFERENCES.topicPreset,
+    includeKeywords: input?.includeKeywords?.trim() ?? "",
+    excludeKeywords: input?.excludeKeywords?.trim() ?? "",
+    contentStyle: input?.contentStyle ?? DEFAULT_PREFERENCES.contentStyle,
+  };
+}
+
+function isExcludedByPreferences(
+  item: SectionSearchResults["results"][number],
+  preferences: UserBriefPreferences,
+) {
+  const excludeKeywords = parseKeywordList(preferences.excludeKeywords);
+
+  if (excludeKeywords.length === 0) {
+    return false;
+  }
+
+  const haystack = `${item.title} ${item.snippet} ${item.sourceName ?? ""}`.toLowerCase();
+  return excludeKeywords.some((keyword) => haystack.includes(keyword.toLowerCase()));
+}
+
+function parseKeywordList(value: string) {
+  return value
+    .split(/[,，\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 20);
+}
+
+function rankResultsByPreferences(
+  results: SectionSearchResults["results"],
+  preferences: UserBriefPreferences,
+) {
+  const includeKeywords = parseKeywordList(preferences.includeKeywords);
+
+  if (includeKeywords.length === 0) {
+    return results;
+  }
+
+  return [...results].sort((left, right) => {
+    const rightScore = getPreferenceMatchScore(right, includeKeywords);
+    const leftScore = getPreferenceMatchScore(left, includeKeywords);
+
+    if (rightScore !== leftScore) {
+      return rightScore - leftScore;
+    }
+
+    return 0;
+  });
+}
+
+function getPreferenceMatchScore(
+  item: SectionSearchResults["results"][number],
+  includeKeywords: string[],
+) {
+  const haystack = `${item.title} ${item.snippet} ${item.sourceName ?? ""}`.toLowerCase();
+
+  return includeKeywords.reduce((score, keyword) => {
+    if (!haystack.includes(keyword.toLowerCase())) {
+      return score;
+    }
+
+    return score + 1;
+  }, 0);
+}
+
+function describeTopicPreset(topicPreset: UserBriefPreferences["topicPreset"]) {
+  if (topicPreset === "tech_focus") {
+    return "科技优先，科技栏目优先选择 AI、芯片、互联网、创业公司和产品发布。";
+  }
+
+  if (topicPreset === "world_focus") {
+    return "全球优先，全球栏目优先选择国际新闻、宏观经济、政策变化和市场动态。";
+  }
+
+  if (topicPreset === "football_focus") {
+    return "足球优先，足球栏目优先选择重要比赛、赛程、转会和国家队动态。";
+  }
+
+  return "均衡覆盖科技、全球新闻和足球。";
+}
+
+function describeContentStyle(contentStyle: UserBriefPreferences["contentStyle"]) {
+  if (contentStyle === "deep") {
+    return "深读型：每条摘要可以稍长，强调背景、影响链条和后续观察点。";
+  }
+
+  if (contentStyle === "investment") {
+    return "投资型：强调公司、行业、宏观变量、风险和潜在市场影响，避免给出投资建议。";
+  }
+
+  if (contentStyle === "football") {
+    return "足球专版：足球栏目更细，科技和全球栏目保持简短，优先写清比赛、积分、转会和赛程影响。";
+  }
+
+  return "简报型：语言简洁，适合早晨快速阅读。";
 }
 
 function parseBriefJson(runId: string, rawText: string): unknown {

@@ -87,6 +87,18 @@ body {
   width: 100%;
 }
 
+.text-input:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.textarea-input {
+  min-height: 6rem;
+  padding-bottom: var(--space-3);
+  padding-top: var(--space-3);
+  resize: vertical;
+}
+
 .helper-text {
   color: var(--text-muted);
   font-size: 0.8125rem;
@@ -159,6 +171,19 @@ body {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: var(--space-4);
+}
+
+.preference-box {
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.preference-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 }
 
 .progress-list {

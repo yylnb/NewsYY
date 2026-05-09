@@ -50,7 +50,8 @@ export async function searchWithZhipuRequest(input: {
   const payload = (await response.json().catch(() => null)) as ZhipuSearchResponse | null;
 
   if (!response.ok) {
-    throw new Error(payload?.error?.message || `智谱搜索请求失败：HTTP ${response.status}`);
+    const message = payload?.error?.message || `智谱搜索请求失败：HTTP ${response.status}`;
+    throw new Error(`${message} [query=${input.query}]`);
   }
 
   const rawResults = extractSearchItems(payload);
