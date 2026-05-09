@@ -171,6 +171,12 @@ export function BriefingConsole({
           <span className="topbar-label">Backend API</span>
           <p className="topbar-value meta-text">{apiBaseUrl}</p>
         </div>
+        <div className="topbar-item">
+          <span className="topbar-label">History</span>
+          <p className="topbar-value">
+            <a href="/history">查看发送记录</a>
+          </p>
+        </div>
       </header>
 
       <main className="console-grid">

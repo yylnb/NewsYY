@@ -87,3 +87,22 @@ export type SendBriefErrorResponse = {
 export type SendBriefResponse = SendBriefSuccessResponse | SendBriefErrorResponse;
 
 export type StepState = "pending" | "active" | "done" | "failed";
+
+export type SendRecordSummary = {
+  id: string;
+  runId: string;
+  recipientEmail: string;
+  status: string;
+  generationStatus: string;
+  sendStatus: string;
+  failedStep: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  emailId: string | null;
+  requestedAt: string;
+  completedAt: string | null;
+};
+
+export type SendRecordDetail = SendRecordSummary & {
+  brief: DailyBrief | null;
+};

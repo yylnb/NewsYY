@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { pathToFileURL } from "node:url";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
+import { getSendRecord, hasDatabaseConnectionString, listSendRecords } from "../lib/brief/send-records.ts";
 import { getHealthChecks, getAllowedOrigins, getBackendPort } from "../lib/config/env.ts";
 
 type JsonBody = Record<string, unknown> | null;
@@ -19,6 +20,46 @@ export function createBackendServer() {
           ok: true,
           service: "daily-brief",
           checks: getHealthChecks(),
+        });
+      }
+
+      if (request.method === "GET" && requestUrl.pathname === "/api/send-records") {
+        if (!hasDatabaseConnectionString()) {
+          return sendJson(response, 503, {
+            ok: false,
+            message: "后端进程未加载 DATABASE_URL，请重启后端服务。",
+          });
+        }
+
+        const limit = Number(requestUrl.searchParams.get("limit") ?? "20");
+        const records = await listSendRecords(Number.isFinite(limit) ? limit : 20);
+        return sendJson(response, 200, {
+          ok: true,
+          records,
+        });
+      }
+
+      if (request.method === "GET" && requestUrl.pathname.startsWith("/api/send-records/")) {
+        if (!hasDatabaseConnectionString()) {
+          return sendJson(response, 503, {
+            ok: false,
+            message: "后端进程未加载 DATABASE_URL，请重启后端服务。",
+          });
+        }
+
+        const runId = decodeURIComponent(requestUrl.pathname.replace("/api/send-records/", ""));
+        const record = await getSendRecord(runId);
+
+        if (!record) {
+          return sendJson(response, 404, {
+            ok: false,
+            message: "发送记录不存在",
+          });
+        }
+
+        return sendJson(response, 200, {
+          ok: true,
+          record,
         });
       }
 

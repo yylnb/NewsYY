@@ -1,0 +1,193 @@
+import type { Prisma } from "@prisma/client";
+import type {
+  DailyBrief,
+  SendBriefErrorResponse,
+  SendBriefSuccessResponse,
+  SendRecordDetail,
+  SendRecordSummary,
+} from "./types.ts";
+import { getPrismaClient } from "../db/prisma.ts";
+
+export async function createSendRecord(runId: string, recipientEmail: string) {
+  if (!hasDatabaseConnectionString()) {
+    return;
+  }
+
+  try {
+    const prisma = getPrismaClient();
+    await prisma.sendRecord.create({
+      data: {
+        runId,
+        recipientEmail,
+        status: "pending",
+        generationStatus: "pending",
+        sendStatus: "pending",
+      },
+    });
+  } catch (error) {
+    console.error("[send-record] failed to create", {
+      runId,
+      error: error instanceof Error ? error.message : "Unknown database error",
+    });
+  }
+}
+
+export async function markGenerationStarted(runId: string) {
+  await updateSendRecord(runId, {
+    generationStatus: "running",
+  });
+}
+
+export async function markGenerationSucceeded(runId: string, brief: DailyBrief) {
+  await updateSendRecord(runId, {
+    generationStatus: "succeeded",
+    briefJson: brief,
+  });
+}
+
+export async function markSendingStarted(runId: string) {
+  await updateSendRecord(runId, {
+    sendStatus: "running",
+  });
+}
+
+export async function markSendSucceeded(result: SendBriefSuccessResponse) {
+  await updateSendRecord(result.runId, {
+    status: "sent",
+    generationStatus: "succeeded",
+    sendStatus: "succeeded",
+    emailId: result.emailId,
+    briefJson: result.brief,
+    completedAt: new Date(),
+  });
+}
+
+export async function markSendFailed(result: SendBriefErrorResponse) {
+  await updateSendRecord(result.runId, {
+    status: "failed",
+    failedStep: result.failedStep,
+    errorCode: result.errorCode,
+    errorMessage: result.message,
+    generationStatus: resolveGenerationStatus(result.failedStep),
+    sendStatus: resolveSendStatus(result.failedStep),
+    completedAt: new Date(),
+  });
+}
+
+export async function listSendRecords(limit = 20): Promise<SendRecordSummary[]> {
+  if (!hasDatabaseConnectionString()) {
+    return [];
+  }
+
+  const prisma = getPrismaClient();
+  const records = await prisma.sendRecord.findMany({
+    orderBy: {
+      requestedAt: "desc",
+    },
+    take: Math.min(Math.max(limit, 1), 100),
+  });
+
+  return records.map((record) => ({
+    id: record.id,
+    runId: record.runId,
+    recipientEmail: record.recipientEmail,
+    status: record.status,
+    generationStatus: record.generationStatus,
+    sendStatus: record.sendStatus,
+    failedStep: record.failedStep,
+    errorCode: record.errorCode,
+    errorMessage: record.errorMessage,
+    emailId: record.emailId,
+    requestedAt: record.requestedAt.toISOString(),
+    completedAt: record.completedAt?.toISOString() ?? null,
+  }));
+}
+
+export async function getSendRecord(runId: string): Promise<SendRecordDetail | null> {
+  if (!hasDatabaseConnectionString()) {
+    return null;
+  }
+
+  const prisma = getPrismaClient();
+  const record = await prisma.sendRecord.findUnique({
+    where: {
+      runId,
+    },
+  });
+
+  if (!record) {
+    return null;
+  }
+
+  return {
+    id: record.id,
+    runId: record.runId,
+    recipientEmail: record.recipientEmail,
+    status: record.status,
+    generationStatus: record.generationStatus,
+    sendStatus: record.sendStatus,
+    failedStep: record.failedStep,
+    errorCode: record.errorCode,
+    errorMessage: record.errorMessage,
+    emailId: record.emailId,
+    requestedAt: record.requestedAt.toISOString(),
+    completedAt: record.completedAt?.toISOString() ?? null,
+    brief: isDailyBrief(record.briefJson) ? record.briefJson : null,
+  };
+}
+
+async function updateSendRecord(runId: string, data: Prisma.SendRecordUpdateInput) {
+  if (!hasDatabaseConnectionString()) {
+    return;
+  }
+
+  try {
+    const prisma = getPrismaClient();
+    await prisma.sendRecord.update({
+      where: {
+        runId,
+      },
+      data,
+    });
+  } catch (error) {
+    console.error("[send-record] failed to update", {
+      runId,
+      error: error instanceof Error ? error.message : "Unknown database error",
+    });
+  }
+}
+
+function resolveGenerationStatus(failedStep: SendBriefErrorResponse["failedStep"]) {
+  if (failedStep === "validate" || failedStep === "search") {
+    return "skipped";
+  }
+
+  if (failedStep === "generate") {
+    return "failed";
+  }
+
+  return "succeeded";
+}
+
+function resolveSendStatus(failedStep: SendBriefErrorResponse["failedStep"]) {
+  if (failedStep === "send") {
+    return "failed";
+  }
+
+  return "skipped";
+}
+
+export function hasDatabaseConnectionString() {
+  return Boolean(process.env.DATABASE_URL?.trim());
+}
+
+function isDailyBrief(value: unknown): value is DailyBrief {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      "date" in value &&
+      "title" in value &&
+      "sections" in value,
+  );
+}

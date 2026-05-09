@@ -8,6 +8,14 @@ import type {
   SendBriefSuccessResponse,
 } from "./types.ts";
 import { createMockBrief } from "./mock-brief.ts";
+import {
+  createSendRecord,
+  markGenerationStarted,
+  markGenerationSucceeded,
+  markSendFailed,
+  markSendingStarted,
+  markSendSucceeded,
+} from "./send-records.ts";
 import { isMockModeEnabled } from "../config/env.ts";
 import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
 import { generateWithDeepSeek } from "../vendors/deepseek.ts";
@@ -35,11 +43,14 @@ export async function sendDailyBrief(recipientEmail: string): Promise<SendBriefR
   const runId = createRunId();
 
   try {
+    await createSendRecord(runId, recipientEmail.trim());
     const normalizedEmail = validateSendBriefInput(runId, recipientEmail);
     const date = getBeijingDate();
 
     if (isMockModeEnabled()) {
-      return createMockSuccess(runId, normalizedEmail, date);
+      const result = createMockSuccess(runId, normalizedEmail, date);
+      await markSendSucceeded(result);
+      return result;
     }
 
     ensureConfigured(runId);
@@ -52,6 +63,7 @@ export async function sendDailyBrief(recipientEmail: string): Promise<SendBriefR
       () => searchDailyBriefSources(date),
     );
 
+    await markGenerationStarted(runId);
     const brief = await withFailureMapping(
       runId,
       "generate",
@@ -59,6 +71,7 @@ export async function sendDailyBrief(recipientEmail: string): Promise<SendBriefR
       "DeepSeek 生成失败",
       () => generateDailyBrief(runId, date, searchResults),
     );
+    await markGenerationSucceeded(runId, brief);
 
     const html = await withFailureMapping(
       runId,
@@ -68,6 +81,7 @@ export async function sendDailyBrief(recipientEmail: string): Promise<SendBriefR
       async () => renderBriefEmailHtml(brief),
     );
 
+    await markSendingStarted(runId);
     const emailResult = await withFailureMapping(
       runId,
       "send",
@@ -83,19 +97,24 @@ export async function sendDailyBrief(recipientEmail: string): Promise<SendBriefR
         }),
     );
 
-    return {
+    const result: SendBriefSuccessResponse = {
       ok: true,
       runId,
       emailId: emailResult.emailId,
       status: "sent",
       brief,
     };
+    await markSendSucceeded(result);
+    return result;
   } catch (error) {
     if (isSendBriefError(error)) {
+      await markSendFailed(error);
       return error;
     }
 
-    return createFailure(runId, "send", "UNKNOWN_ERROR", "发送流程发生未识别错误");
+    const result = createFailure(runId, "send", "UNKNOWN_ERROR", "发送流程发生未识别错误");
+    await markSendFailed(result);
+    return result;
   }
 }
 

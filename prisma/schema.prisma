@@ -1,0 +1,29 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model SendRecord {
+  id               String   @id @default(cuid())
+  runId            String   @unique
+  recipientEmail   String
+  status           String   @default("pending")
+  generationStatus String   @default("pending")
+  sendStatus       String   @default("pending")
+  failedStep       String?
+  errorCode        String?
+  errorMessage     String?  @db.Text
+  emailId          String?
+  briefJson        Json?
+  requestedAt      DateTime @default(now())
+  completedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([requestedAt])
+  @@index([recipientEmail])
+  @@index([status])
+}

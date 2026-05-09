@@ -4,6 +4,7 @@ const REQUIRED_ENV_KEYS = [
   "DEEPSEEK_API_KEY",
   "TEST_RECIPIENT_EMAIL",
   "EMAIL_FROM",
+  "DATABASE_URL",
 ] as const;
 
 type RequiredEnvKey = (typeof REQUIRED_ENV_KEYS)[number];
@@ -24,6 +25,7 @@ export function getHealthChecks() {
     deepseek: envStatus.DEEPSEEK_API_KEY ? "configured" : "missing",
     testRecipient: envStatus.TEST_RECIPIENT_EMAIL ? "configured" : "missing",
     emailFrom: envStatus.EMAIL_FROM ? "configured" : "missing",
+    database: envStatus.DATABASE_URL ? "configured" : "missing",
     mockMode: isMockModeEnabled() ? "enabled" : "disabled",
   };
 }
