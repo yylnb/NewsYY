@@ -1,8 +1,16 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { pathToFileURL } from "node:url";
+import {
+  AuthError,
+  authenticateSession,
+  requestEmailLoginCode,
+  setUserSubscriptionStatus,
+  unsubscribeByToken,
+  verifyEmailLoginCode,
+} from "../lib/auth/service.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import { getSendRecord, hasDatabaseConnectionString, listSendRecords } from "../lib/brief/send-records.ts";
-import { getHealthChecks, getAllowedOrigins, getBackendPort } from "../lib/config/env.ts";
+import { getBackendPublicUrl, getHealthChecks, getAllowedOrigins, getBackendPort } from "../lib/config/env.ts";
 
 type JsonBody = Record<string, unknown> | null;
 
@@ -20,6 +28,61 @@ export function createBackendServer() {
           ok: true,
           service: "daily-brief",
           checks: getHealthChecks(),
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/auth/request-code") {
+        const body = (await readJsonBody(request)) as { email?: string } | null;
+        const result = await requestEmailLoginCode(body?.email ?? "");
+        return sendJson(response, 200, {
+          ok: true,
+          ...result,
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/auth/verify-code") {
+        const body = (await readJsonBody(request)) as { email?: string; code?: string } | null;
+        const result = await verifyEmailLoginCode(body?.email ?? "", body?.code ?? "");
+        return sendJson(response, 200, {
+          ok: true,
+          ...result,
+        });
+      }
+
+      if (request.method === "GET" && requestUrl.pathname === "/api/me") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        return sendJson(response, 200, {
+          ok: true,
+          user,
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/subscription") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const body = (await readJsonBody(request)) as { status?: string } | null;
+        const status = body?.status === "paused" ? "paused" : body?.status === "active" ? "active" : null;
+
+        if (!status) {
+          return sendJson(response, 400, {
+            ok: false,
+            message: "订阅状态不合法",
+          });
+        }
+
+        const updatedUser = await setUserSubscriptionStatus(user.id, status);
+        return sendJson(response, 200, {
+          ok: true,
+          user: updatedUser,
+        });
+      }
+
+      if (request.method === "GET" && requestUrl.pathname === "/api/unsubscribe") {
+        const token = requestUrl.searchParams.get("token") ?? "";
+        const user = await unsubscribeByToken(token);
+        return sendJson(response, 200, {
+          ok: true,
+          message: "已暂停每日晨报邮件。",
+          user,
         });
       }
 
@@ -65,6 +128,29 @@ export function createBackendServer() {
 
       if (request.method === "POST" && requestUrl.pathname === "/api/send-brief") {
         const body = (await readJsonBody(request)) as { recipientEmail?: string } | null;
+        const authHeader = readHeader(request, "authorization");
+
+        if (authHeader) {
+          const user = await authenticateSession(authHeader);
+
+          if (user.subscriptionStatus !== "active") {
+            return sendJson(response, 403, {
+              ok: false,
+              runId: "subscription_paused",
+              status: "failed",
+              failedStep: "validate",
+              errorCode: "UNKNOWN_ERROR",
+              message: "当前用户已暂停订阅，请先启用订阅后再发送。",
+            });
+          }
+
+          const result = await sendDailyBrief(user.email, {
+            userId: user.id,
+            unsubscribeUrl: createUnsubscribeUrl(user.unsubscribeToken),
+          });
+          return sendJson(response, result.ok ? 200 : 400, result);
+        }
+
         const result = await sendDailyBrief(body?.recipientEmail ?? "");
         return sendJson(response, result.ok ? 200 : 400, result);
       }
@@ -74,6 +160,13 @@ export function createBackendServer() {
         message: "Not Found",
       });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return sendJson(response, error.statusCode, {
+          ok: false,
+          message: error.message,
+        });
+      }
+
       return sendJson(response, 500, {
         ok: false,
         message: error instanceof Error ? error.message : "Unknown server error",
@@ -115,7 +208,7 @@ function handleCors(request: IncomingMessage, response: ServerResponse) {
     response.setHeader("Access-Control-Allow-Origin", allowedOrigin);
     response.setHeader("Vary", "Origin");
     response.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-    response.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   }
 
   if (request.method === "OPTIONS") {
@@ -125,6 +218,20 @@ function handleCors(request: IncomingMessage, response: ServerResponse) {
   }
 
   return false;
+}
+
+function readHeader(request: IncomingMessage, key: string) {
+  const value = request.headers[key];
+
+  if (Array.isArray(value)) {
+    return value[0];
+  }
+
+  return value;
+}
+
+function createUnsubscribeUrl(token: string) {
+  return `${getBackendPublicUrl().replace(/\/$/, "")}/api/unsubscribe?token=${encodeURIComponent(token)}`;
 }
 
 function resolveAllowedOrigin(origin: string | undefined) {

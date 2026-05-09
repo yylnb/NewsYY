@@ -1,6 +1,10 @@
 import type { DailyBrief } from "../brief/types.ts";
 
-export function renderBriefEmailHtml(brief: DailyBrief) {
+export type RenderBriefEmailOptions = {
+  unsubscribeUrl?: string;
+};
+
+export function renderBriefEmailHtml(brief: DailyBrief, options: RenderBriefEmailOptions = {}) {
   const sectionsHtml = brief.sections
     .map(
       (section) => `
@@ -51,10 +55,23 @@ export function renderBriefEmailHtml(brief: DailyBrief) {
               <h2 style="margin: 0 0 12px; font-size: 18px;">来源链接</h2>
               <ol style="margin: 0; padding-left: 20px; color: #30302d;">${sourcesHtml}</ol>
             </section>
+            ${renderUnsubscribeFooter(options.unsubscribeUrl)}
           </div>
         </main>
       </body>
     </html>
+  `;
+}
+
+function renderUnsubscribeFooter(unsubscribeUrl: string | undefined) {
+  if (!unsubscribeUrl) {
+    return "";
+  }
+
+  return `
+    <footer style="margin-top: 28px; padding-top: 18px; border-top: 1px solid #e6ebe9; color: #88887f; font-size: 12px; line-height: 1.7;">
+      不想继续接收每日晨报？<a href="${escapeAttribute(unsubscribeUrl)}" style="color: #175fd6;">点击暂停订阅</a>。
+    </footer>
   `;
 }
 

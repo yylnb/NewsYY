@@ -1,0 +1,277 @@
+import { createHash, randomBytes, randomInt } from "node:crypto";
+import type { PublicUser, SubscriptionStatus } from "./types.ts";
+import { hasDatabaseConnectionString } from "../brief/send-records.ts";
+import { getAuthSecret, isMockModeEnabled } from "../config/env.ts";
+import { getPrismaClient } from "../db/prisma.ts";
+import { sendWithResend } from "../vendors/resend.ts";
+
+const LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export class AuthError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode = 400,
+  ) {
+    super(message);
+  }
+}
+
+export async function requestEmailLoginCode(emailInput: string) {
+  ensureDatabaseConfigured();
+  const email = normalizeAndValidateEmail(emailInput);
+  const code = randomInt(100000, 1000000).toString();
+  const prisma = getPrismaClient();
+  const existingUser = await prisma.user.findUnique({
+    where: {
+      email,
+    },
+  });
+
+  await prisma.emailLoginCode.create({
+    data: {
+      email,
+      userId: existingUser?.id,
+      codeHash: hashSecretValue(`${email}:${code}`),
+      expiresAt: new Date(Date.now() + LOGIN_CODE_TTL_MS),
+    },
+  });
+
+  if (isMockModeEnabled()) {
+    return {
+      message: "验证码已生成。mock 模式下会直接返回验证码。",
+      debugCode: code,
+    };
+  }
+
+  await sendLoginCodeEmail(email, code);
+
+  return {
+    message: "验证码已发送，请在 10 分钟内完成登录。",
+  };
+}
+
+export async function verifyEmailLoginCode(emailInput: string, codeInput: string) {
+  ensureDatabaseConfigured();
+  const email = normalizeAndValidateEmail(emailInput);
+  const code = codeInput.trim();
+
+  if (!/^\d{6}$/.test(code)) {
+    throw new AuthError("验证码格式不合法");
+  }
+
+  const prisma = getPrismaClient();
+  const loginCode = await prisma.emailLoginCode.findFirst({
+    where: {
+      email,
+      consumedAt: null,
+      expiresAt: {
+        gt: new Date(),
+      },
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  if (!loginCode || loginCode.codeHash !== hashSecretValue(`${email}:${code}`)) {
+    throw new AuthError("验证码无效或已过期");
+  }
+
+  const now = new Date();
+  const user = await prisma.user.upsert({
+    where: {
+      email,
+    },
+    create: {
+      email,
+      unsubscribeToken: createToken(),
+      lastLoginAt: now,
+    },
+    update: {
+      lastLoginAt: now,
+    },
+  });
+
+  const token = createToken();
+  await prisma.$transaction([
+    prisma.emailLoginCode.update({
+      where: {
+        id: loginCode.id,
+      },
+      data: {
+        userId: user.id,
+        consumedAt: now,
+      },
+    }),
+    prisma.userSession.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashSecretValue(token),
+        expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+      },
+    }),
+  ]);
+
+  return {
+    token,
+    user: toPublicUser(user),
+  };
+}
+
+export async function authenticateSession(authHeader: string | undefined) {
+  ensureDatabaseConfigured();
+  const token = readBearerToken(authHeader);
+
+  if (!token) {
+    throw new AuthError("缺少登录会话", 401);
+  }
+
+  const prisma = getPrismaClient();
+  const session = await prisma.userSession.findUnique({
+    where: {
+      tokenHash: hashSecretValue(token),
+    },
+    include: {
+      user: true,
+    },
+  });
+
+  if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+    throw new AuthError("登录会话无效或已过期", 401);
+  }
+
+  return toPublicUser(session.user);
+}
+
+export async function setUserSubscriptionStatus(
+  userId: string,
+  subscriptionStatus: SubscriptionStatus,
+) {
+  ensureDatabaseConfigured();
+  const prisma = getPrismaClient();
+  const user = await prisma.user.update({
+    where: {
+      id: userId,
+    },
+    data: {
+      subscriptionStatus,
+    },
+  });
+
+  return toPublicUser(user);
+}
+
+export async function unsubscribeByToken(token: string) {
+  ensureDatabaseConfigured();
+  const normalizedToken = token.trim();
+
+  if (!normalizedToken) {
+    throw new AuthError("退订链接无效", 400);
+  }
+
+  const prisma = getPrismaClient();
+  const user = await prisma.user.update({
+    where: {
+      unsubscribeToken: normalizedToken,
+    },
+    data: {
+      subscriptionStatus: "paused",
+    },
+  });
+
+  return toPublicUser(user);
+}
+
+export async function listActiveSubscribedUsers(limit = 100) {
+  ensureDatabaseConfigured();
+  const prisma = getPrismaClient();
+  const users = await prisma.user.findMany({
+    where: {
+      subscriptionStatus: "active",
+    },
+    orderBy: {
+      createdAt: "asc",
+    },
+    take: Math.min(Math.max(limit, 1), 500),
+  });
+
+  return users.map(toPublicUser);
+}
+
+function ensureDatabaseConfigured() {
+  if (!hasDatabaseConnectionString()) {
+    throw new AuthError("后端进程未加载 DATABASE_URL，请重启后端服务。", 503);
+  }
+}
+
+function normalizeAndValidateEmail(emailInput: string) {
+  const email = emailInput.trim().toLowerCase();
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  if (!emailPattern.test(email)) {
+    throw new AuthError("邮箱格式不合法");
+  }
+
+  return email;
+}
+
+function readBearerToken(authHeader: string | undefined) {
+  if (!authHeader?.startsWith("Bearer ")) {
+    return "";
+  }
+
+  return authHeader.slice("Bearer ".length).trim();
+}
+
+function createToken() {
+  return randomBytes(32).toString("hex");
+}
+
+function hashSecretValue(value: string) {
+  return createHash("sha256").update(`${value}:${getAuthSecret()}`).digest("hex");
+}
+
+async function sendLoginCodeEmail(email: string, code: string) {
+  const from = process.env.EMAIL_FROM?.trim();
+
+  if (!from) {
+    throw new AuthError("缺少 EMAIL_FROM，无法发送登录验证码", 503);
+  }
+
+  await sendWithResend({
+    from,
+    to: email,
+    subject: "每日晨报登录验证码",
+    html: `
+      <!doctype html>
+      <html lang="zh-CN">
+        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif; background: #fbfaf5; color: #151515; padding: 24px;">
+          <main style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e6ebe9; border-radius: 8px; padding: 24px;">
+            <p style="margin: 0 0 12px; color: #88887f;">每日晨报登录</p>
+            <h1 style="margin: 0 0 16px; font-size: 24px;">验证码：${code}</h1>
+            <p style="margin: 0; line-height: 1.7; color: #30302d;">验证码 10 分钟内有效。如果不是你本人操作，可以忽略这封邮件。</p>
+          </main>
+        </body>
+      </html>
+    `,
+  });
+}
+
+function toPublicUser(user: {
+  id: string;
+  email: string;
+  subscriptionStatus: string;
+  unsubscribeToken: string;
+  createdAt: Date;
+  lastLoginAt: Date | null;
+}): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    subscriptionStatus: user.subscriptionStatus === "paused" ? "paused" : "active",
+    unsubscribeToken: user.unsubscribeToken,
+    createdAt: user.createdAt.toISOString(),
+    lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+  };
+}

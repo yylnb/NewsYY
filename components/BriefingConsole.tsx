@@ -1,6 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type {
+  MeResponse,
+  PublicUser,
+  RequestLoginCodeResponse,
+  VerifyLoginCodeResponse,
+} from "@/lib/auth/types";
 import type {
   DailyBrief,
   SendBriefResponse,
@@ -79,6 +85,23 @@ export function BriefingConsole({
   const [result, setResult] = useState<SendBriefResponse | null>(null);
   const [brief, setBrief] = useState<DailyBrief>(INITIAL_BRIEF);
   const [inlineError, setInlineError] = useState("");
+  const [authEmail, setAuthEmail] = useState(defaultRecipientEmail);
+  const [loginCode, setLoginCode] = useState("");
+  const [authToken, setAuthToken] = useState("");
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [authMessage, setAuthMessage] = useState("登录后会以你的账号邮箱发送，并记录到用户名下。");
+  const [authStatus, setAuthStatus] = useState<"idle" | "loading" | "failed">("idle");
+
+  useEffect(() => {
+    const storedToken = window.localStorage.getItem("newsyy.authToken") ?? "";
+
+    if (!storedToken) {
+      return;
+    }
+
+    setAuthToken(storedToken);
+    loadCurrentUser(storedToken);
+  }, []);
 
   const latestStatusLabel = useMemo(() => {
     if (!result) {
@@ -100,13 +123,15 @@ export function BriefingConsole({
     setInlineError("");
     setResult(null);
 
-    if (!recipientEmail.trim()) {
+    const targetEmail = user?.email ?? recipientEmail;
+
+    if (!targetEmail.trim()) {
       setInlineError("请输入收件邮箱");
       return;
     }
 
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailPattern.test(recipientEmail.trim())) {
+    if (!emailPattern.test(targetEmail.trim())) {
       setInlineError("邮箱格式不合法");
       return;
     }
@@ -124,8 +149,9 @@ export function BriefingConsole({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
-        body: JSON.stringify({ recipientEmail }),
+        body: JSON.stringify({ recipientEmail: targetEmail }),
       });
 
       progressTimers.forEach((timer) => window.clearTimeout(timer));
@@ -150,6 +176,128 @@ export function BriefingConsole({
         message: "请求失败，未能连接到独立后端服务",
       });
     }
+  }
+
+  async function loadCurrentUser(token: string) {
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/me"), {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+      });
+      const payload = (await response.json()) as MeResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setUser(payload.user);
+      setRecipientEmail(payload.user.email);
+      setAuthEmail(payload.user.email);
+      setAuthMessage("已恢复登录会话。");
+    } catch {
+      window.localStorage.removeItem("newsyy.authToken");
+      setAuthToken("");
+      setUser(null);
+      setAuthMessage("登录会话已失效，请重新获取验证码。");
+    }
+  }
+
+  async function requestLoginCode() {
+    setAuthStatus("loading");
+    setAuthMessage("");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/auth/request-code"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email: authEmail }),
+      });
+      const payload = (await response.json()) as RequestLoginCodeResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setAuthStatus("idle");
+      setAuthMessage(payload.debugCode ? `${payload.message} 验证码：${payload.debugCode}` : payload.message);
+    } catch (error) {
+      setAuthStatus("failed");
+      setAuthMessage(error instanceof Error ? error.message : "验证码发送失败");
+    }
+  }
+
+  async function verifyLoginCode() {
+    setAuthStatus("loading");
+    setAuthMessage("");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/auth/verify-code"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email: authEmail, code: loginCode }),
+      });
+      const payload = (await response.json()) as VerifyLoginCodeResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      window.localStorage.setItem("newsyy.authToken", payload.token);
+      setAuthToken(payload.token);
+      setUser(payload.user);
+      setRecipientEmail(payload.user.email);
+      setLoginCode("");
+      setAuthStatus("idle");
+      setAuthMessage("登录成功，发送记录会绑定到当前用户。");
+    } catch (error) {
+      setAuthStatus("failed");
+      setAuthMessage(error instanceof Error ? error.message : "登录失败");
+    }
+  }
+
+  async function toggleSubscription() {
+    if (!authToken || !user) {
+      return;
+    }
+
+    const nextStatus = user.subscriptionStatus === "active" ? "paused" : "active";
+    setAuthStatus("loading");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/subscription"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const payload = (await response.json()) as MeResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setUser(payload.user);
+      setAuthStatus("idle");
+      setAuthMessage(nextStatus === "active" ? "订阅已启用。" : "订阅已暂停，定时任务会跳过该用户。");
+    } catch (error) {
+      setAuthStatus("failed");
+      setAuthMessage(error instanceof Error ? error.message : "订阅状态更新失败");
+    }
+  }
+
+  function logout() {
+    window.localStorage.removeItem("newsyy.authToken");
+    setAuthToken("");
+    setUser(null);
+    setAuthMessage("已退出登录。");
   }
 
   return (
@@ -177,31 +325,91 @@ export function BriefingConsole({
             <a href="/history">查看发送记录</a>
           </p>
         </div>
+        <div className="topbar-item">
+          <span className="topbar-label">User</span>
+          <p className="topbar-value">{user ? user.email : "未登录"}</p>
+        </div>
       </header>
 
       <main className="console-grid">
         <section className="stack-lg">
           <div className="panel send-panel stack-md">
             <div className="stack-sm">
-              <p className="meta-text">Version 1 / AI Pipeline</p>
+              <p className="meta-text">Version 4 / User Account</p>
               <h1 className="section-title">科技 + 全球 + 足球每日晨报</h1>
               <p className="body-copy">
-                独立后端会依次调用智谱搜索、DeepSeek 生成和 Resend 发信。保留 mock
-                开关用于本地快速检查页面和接口。
+                登录后，晨报发送会绑定到你的用户账号；暂停订阅后，定时任务会跳过该用户。
               </p>
             </div>
 
+            <section className="account-box stack-md">
+              {user ? (
+                <>
+                  <div className="detail-grid">
+                    <Detail label="账号邮箱" value={user.email} />
+                    <Detail label="订阅状态" value={user.subscriptionStatus === "active" ? "已启用" : "已暂停"} />
+                  </div>
+                  <div className="button-row">
+                    <button className="secondary-button state-transition" type="button" onClick={toggleSubscription}>
+                      {user.subscriptionStatus === "active" ? "暂停订阅" : "启用订阅"}
+                    </button>
+                    <button className="secondary-button state-transition" type="button" onClick={logout}>
+                      退出登录
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label className="stack-sm" htmlFor="auth-email">
+                    <span className="field-label">登录邮箱</span>
+                    <input
+                      id="auth-email"
+                      className="text-input state-transition"
+                      type="email"
+                      value={authEmail}
+                      onChange={(event) => setAuthEmail(event.target.value)}
+                      placeholder="name@example.com"
+                      autoComplete="email"
+                    />
+                  </label>
+                  <label className="stack-sm" htmlFor="auth-code">
+                    <span className="field-label">验证码</span>
+                    <input
+                      id="auth-code"
+                      className="text-input state-transition"
+                      inputMode="numeric"
+                      value={loginCode}
+                      onChange={(event) => setLoginCode(event.target.value)}
+                      placeholder="6 位数字"
+                    />
+                  </label>
+                  <div className="button-row">
+                    <button className="secondary-button state-transition" type="button" onClick={requestLoginCode}>
+                      获取验证码
+                    </button>
+                    <button className="primary-button state-transition" type="button" onClick={verifyLoginCode}>
+                      登录
+                    </button>
+                  </div>
+                </>
+              )}
+              <p className="helper-text" data-status={authStatus === "failed" ? "error" : "idle"}>
+                {authStatus === "loading" ? "处理中..." : authMessage}
+              </p>
+            </section>
+
             <form className="recipient-form" onSubmit={handleSubmit}>
               <label className="stack-sm" htmlFor="recipient-email">
-                <span className="field-label">收件邮箱</span>
+                <span className="field-label">{user ? "当前用户邮箱" : "收件邮箱"}</span>
                 <input
                   id="recipient-email"
                   className="text-input state-transition"
                   type="email"
-                  value={recipientEmail}
+                  value={user?.email ?? recipientEmail}
                   onChange={(event) => setRecipientEmail(event.target.value)}
                   placeholder="name@example.com"
                   autoComplete="email"
+                  disabled={Boolean(user)}
                 />
               </label>
               <p
@@ -209,7 +417,10 @@ export function BriefingConsole({
                 data-status={inlineError ? "error" : "idle"}
                 id="recipient-help"
               >
-                {inlineError || "测试阶段可直接使用 .env 中的 TEST_RECIPIENT_EMAIL。"}
+                {inlineError ||
+                  (user
+                    ? "登录模式下只会发送到当前用户邮箱，并绑定发送记录。"
+                    : "未登录时仍保留测试发送能力。")}
               </p>
               <button
                 type="submit"
@@ -319,6 +530,15 @@ export function BriefingConsole({
           </div>
         </section>
       </main>
+    </div>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="detail-item">
+      <span className="result-key">{label}</span>
+      <span className="result-value">{value}</span>
     </div>
   );
 }

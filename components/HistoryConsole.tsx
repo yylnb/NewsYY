@@ -175,6 +175,7 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
             <div className="stack-md">
               <div className="detail-grid">
                 <Detail label="Run ID" value={selectedSummary.runId} />
+                <Detail label="用户 ID" value={selectedSummary.userId ?? "未绑定"} />
                 <Detail label="收件邮箱" value={selectedSummary.recipientEmail} />
                 <Detail label="请求时间" value={formatDateTime(selectedSummary.requestedAt)} />
                 <Detail label="完成时间" value={formatDateTime(selectedSummary.completedAt)} />

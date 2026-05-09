@@ -127,6 +127,40 @@ body {
   opacity: 0.72;
 }
 
+.secondary-button {
+  align-items: center;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-5);
+}
+
+.secondary-button:hover:enabled {
+  border-color: var(--color-tech);
+  color: var(--color-tech);
+  transform: translateY(-1px);
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.account-box {
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
 .progress-list {
   display: grid;
   gap: var(--space-3);

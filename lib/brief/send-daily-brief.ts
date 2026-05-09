@@ -26,6 +26,8 @@ import { getBeijingDate } from "./date.ts";
 export type SendDailyBriefOptions = {
   idempotencyKey?: string;
   runId?: string;
+  userId?: string;
+  unsubscribeUrl?: string;
 };
 
 export function createRunId() {
@@ -52,7 +54,7 @@ export async function sendDailyBrief(
   const runId = options.runId ?? createRunId();
 
   try {
-    await createSendRecord(runId, recipientEmail.trim());
+    await createSendRecord(runId, recipientEmail.trim(), options.userId);
     const normalizedEmail = validateSendBriefInput(runId, recipientEmail);
     const date = getBeijingDate();
 
@@ -87,7 +89,10 @@ export async function sendDailyBrief(
       "render",
       "EMAIL_RENDER_FAILED",
       "邮件 HTML 渲染失败",
-      async () => renderBriefEmailHtml(brief),
+      async () =>
+        renderBriefEmailHtml(brief, {
+          unsubscribeUrl: options.unsubscribeUrl,
+        }),
     );
 
     await markSendingStarted(runId);

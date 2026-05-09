@@ -91,6 +91,7 @@ export type StepState = "pending" | "active" | "done" | "failed";
 export type SendRecordSummary = {
   id: string;
   runId: string;
+  userId: string | null;
   recipientEmail: string;
   status: string;
   generationStatus: string;

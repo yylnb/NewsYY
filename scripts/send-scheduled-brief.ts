@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { listActiveSubscribedUsers } from "../lib/auth/service.ts";
 import { getBeijingDate } from "../lib/brief/date.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import {
@@ -7,8 +8,9 @@ import {
   hasDatabaseConnectionString,
 } from "../lib/brief/send-records.ts";
 import type { SendBriefErrorResponse, SendBriefResponse } from "../lib/brief/types.ts";
+import { getBackendPublicUrl } from "../lib/config/env.ts";
 
-type ScheduledSendResult =
+type ScheduledRecipientResult =
   | {
       ok: true;
       status: "skipped";
@@ -16,12 +18,14 @@ type ScheduledSendResult =
       date: string;
       recipientEmail: string;
       existingRunId: string;
+      userId?: string;
     }
   | {
       ok: true;
       status: "sent";
       date: string;
       recipientEmail: string;
+      userId?: string;
       runId: string;
       emailId: string;
       attempts: number;
@@ -31,21 +35,99 @@ type ScheduledSendResult =
       status: "failed";
       date: string;
       recipientEmail: string;
+      userId?: string;
       attempts: number;
       lastError: SendBriefErrorResponse;
     };
 
+type ScheduledSendResult =
+  | ScheduledRecipientResult
+  | {
+      ok: true;
+      status: "completed";
+      date: string;
+      recipients: number;
+      results: ScheduledRecipientResult[];
+    }
+  | {
+      ok: false;
+      status: "failed";
+      date: string;
+      recipients: number;
+      results: ScheduledRecipientResult[];
+    };
+
 export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
   const date = getBeijingDate();
-  const recipientEmail = getScheduledRecipientEmail();
   const maxAttempts = readPositiveInt(process.env.SCHEDULED_SEND_MAX_ATTEMPTS, 3);
   const retryDelayMs = readPositiveInt(process.env.SCHEDULED_SEND_RETRY_DELAY_MS, 60_000);
-  const idempotencyKey = createScheduledIdempotencyKey(date, recipientEmail);
 
   if (!hasDatabaseConnectionString()) {
     throw new Error("定时发送需要 DATABASE_URL，以便检查同一天是否已经成功发送。");
   }
 
+  const subscribedUsers = await listActiveSubscribedUsers();
+
+  if (subscribedUsers.length > 0) {
+    const results: ScheduledRecipientResult[] = [];
+
+    for (const user of subscribedUsers) {
+      results.push(
+        await sendScheduledBriefToRecipient({
+          date,
+          recipientEmail: user.email,
+          userId: user.id,
+          unsubscribeUrl: createUnsubscribeUrl(user.unsubscribeToken),
+          maxAttempts,
+          retryDelayMs,
+        }),
+      );
+    }
+
+    const ok = results.every((result) => result.ok);
+    if (ok) {
+      return {
+        ok: true,
+        status: "completed",
+        date,
+        recipients: subscribedUsers.length,
+        results,
+      };
+    }
+
+    return {
+      ok: false,
+      status: "failed",
+      date,
+      recipients: subscribedUsers.length,
+      results,
+    };
+  }
+
+  return sendScheduledBriefToRecipient({
+    date,
+    recipientEmail: getScheduledRecipientEmail(),
+    maxAttempts,
+    retryDelayMs,
+  });
+}
+
+async function sendScheduledBriefToRecipient({
+  date,
+  recipientEmail,
+  userId,
+  unsubscribeUrl,
+  maxAttempts,
+  retryDelayMs,
+}: {
+  date: string;
+  recipientEmail: string;
+  userId?: string;
+  unsubscribeUrl?: string;
+  maxAttempts: number;
+  retryDelayMs: number;
+}): Promise<ScheduledRecipientResult> {
+  const idempotencyKey = createScheduledIdempotencyKey(date, recipientEmail);
   const existingRecord = await findSentRecordForRecipientOnBeijingDate(recipientEmail, date);
 
   if (existingRecord) {
@@ -55,6 +137,7 @@ export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
       reason: "already_sent",
       date,
       recipientEmail,
+      userId,
       existingRunId: existingRecord.runId,
     };
   }
@@ -73,6 +156,7 @@ export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
         reason: "already_sent",
         date,
         recipientEmail,
+        userId,
         existingRunId: duplicateRecord.runId,
       };
     }
@@ -80,6 +164,8 @@ export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
     console.log(`[schedule] attempt ${attempt}/${maxAttempts} for ${recipientEmail} on ${date}`);
     const result = await sendDailyBrief(recipientEmail, {
       idempotencyKey,
+      userId,
+      unsubscribeUrl,
     });
 
     if (result.ok) {
@@ -88,6 +174,7 @@ export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
         status: "sent",
         date,
         recipientEmail,
+        userId,
         runId: result.runId,
         emailId: result.emailId,
         attempts: attempt,
@@ -118,6 +205,7 @@ export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
     status: "failed",
     date,
     recipientEmail,
+    userId,
     attempts: attemptsUsed,
     lastError,
   };
@@ -146,6 +234,10 @@ function createScheduledIdempotencyKey(date: string, recipientEmail: string) {
     .slice(0, 16);
 
   return `daily-brief-${date}-${emailHash}`;
+}
+
+function createUnsubscribeUrl(token: string) {
+  return `${getBackendPublicUrl().replace(/\/$/, "")}/api/unsubscribe?token=${encodeURIComponent(token)}`;
 }
 
 function isRetryableFailure(result: SendBriefResponse): result is SendBriefErrorResponse {

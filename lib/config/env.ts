@@ -5,6 +5,7 @@ const REQUIRED_ENV_KEYS = [
   "TEST_RECIPIENT_EMAIL",
   "EMAIL_FROM",
   "DATABASE_URL",
+  "AUTH_SECRET",
 ] as const;
 
 type RequiredEnvKey = (typeof REQUIRED_ENV_KEYS)[number];
@@ -26,6 +27,7 @@ export function getHealthChecks() {
     testRecipient: envStatus.TEST_RECIPIENT_EMAIL ? "configured" : "missing",
     emailFrom: envStatus.EMAIL_FROM ? "configured" : "missing",
     database: envStatus.DATABASE_URL ? "configured" : "missing",
+    authSecret: envStatus.AUTH_SECRET ? "configured" : "missing",
     mockMode: isMockModeEnabled() ? "enabled" : "disabled",
   };
 }
@@ -72,4 +74,22 @@ export function getAllowedOrigins() {
 
 export function getPublicApiBaseUrl() {
   return process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || `http://localhost:${getBackendPort()}`;
+}
+
+export function getBackendPublicUrl() {
+  return process.env.BACKEND_PUBLIC_URL?.trim() || getPublicApiBaseUrl();
+}
+
+export function getAuthSecret() {
+  const value = process.env.AUTH_SECRET?.trim();
+
+  if (value) {
+    return value;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("生产环境必须配置 AUTH_SECRET");
+  }
+
+  return "development-auth-secret";
 }

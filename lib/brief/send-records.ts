@@ -9,7 +9,7 @@ import type {
 import { getPrismaClient } from "../db/prisma.ts";
 import { getBeijingDateUtcRange } from "./date.ts";
 
-export async function createSendRecord(runId: string, recipientEmail: string) {
+export async function createSendRecord(runId: string, recipientEmail: string, userId?: string) {
   if (!hasDatabaseConnectionString()) {
     return;
   }
@@ -19,6 +19,7 @@ export async function createSendRecord(runId: string, recipientEmail: string) {
     await prisma.sendRecord.create({
       data: {
         runId,
+        userId,
         recipientEmail,
         status: "pending",
         generationStatus: "pending",
@@ -124,6 +125,7 @@ export async function findSentRecordForRecipientOnBeijingDate(
 function toSendRecordSummary(record: {
   id: string;
   runId: string;
+  userId?: string | null;
   recipientEmail: string;
   status: string;
   generationStatus: string;
@@ -138,6 +140,7 @@ function toSendRecordSummary(record: {
   return {
     id: record.id,
     runId: record.runId,
+    userId: record.userId ?? null,
     recipientEmail: record.recipientEmail,
     status: record.status,
     generationStatus: record.generationStatus,
@@ -170,6 +173,7 @@ export async function getSendRecord(runId: string): Promise<SendRecordDetail | n
   return {
     id: record.id,
     runId: record.runId,
+    userId: record.userId,
     recipientEmail: record.recipientEmail,
     status: record.status,
     generationStatus: record.generationStatus,

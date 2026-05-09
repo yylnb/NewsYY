@@ -300,3 +300,29 @@ npm run send:scheduled
 - `status: "skipped"` 且 `reason: "already_sent"` 是成功去重
 
 只要返回 `ok: true`，就应该按“任务执行成功”来理解，再结合 `status` 判断是“已发送”还是“已跳过”。
+
+## 案例 10：新增 Prisma 模型后需要重新生成 Client
+
+### 尝试
+
+第四版新增 `User`、`EmailLoginCode`、`UserSession`，并给 `SendRecord` 增加 `userId` 后，直接进入类型验证前先执行：
+
+```powershell
+npm.cmd run db:generate
+```
+
+### 碰壁
+
+第一次执行失败，Prisma 需要下载 Windows 下的 schema engine，但当前默认沙箱网络受限，报错指向 `binaries.prisma.sh`。
+
+### 纠正
+
+按权限流程重新执行同一条命令，并明确说明需要下载 Prisma engine。
+
+### 成功
+
+Prisma Client 成功生成，随后 `npm.cmd run typecheck` 可以识别新增模型和字段。
+
+### 经验
+
+新增或修改 Prisma schema 后，不要只改迁移文件；需要同步执行 `db:generate`。如果失败原因是 Prisma engine 下载受限，应按网络权限流程处理，而不是绕过生成步骤继续写依赖新模型的 TypeScript。

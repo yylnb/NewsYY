@@ -9,6 +9,7 @@ datasource db {
 model SendRecord {
   id               String   @id @default(cuid())
   runId            String   @unique
+  userId           String?
   recipientEmail   String
   status           String   @default("pending")
   generationStatus String   @default("pending")
@@ -22,8 +23,52 @@ model SendRecord {
   completedAt      DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+  user             User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([requestedAt])
   @@index([recipientEmail])
   @@index([status])
+  @@index([userId])
+}
+
+model User {
+  id               String           @id @default(cuid())
+  email            String           @unique
+  subscriptionStatus String         @default("active")
+  unsubscribeToken String           @unique
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  lastLoginAt      DateTime?
+  loginCodes       EmailLoginCode[]
+  sessions         UserSession[]
+  sendRecords      SendRecord[]
+
+  @@index([subscriptionStatus])
+}
+
+model EmailLoginCode {
+  id          String    @id @default(cuid())
+  userId      String?
+  email       String
+  codeHash    String
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+model UserSession {
+  id          String    @id @default(cuid())
+  userId      String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
