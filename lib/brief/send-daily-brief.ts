@@ -21,9 +21,15 @@ import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
 import { generateWithDeepSeek } from "../vendors/deepseek.ts";
 import { sendWithResend } from "../vendors/resend.ts";
 import { searchWithZhipuRequest } from "../vendors/zhipu-search.ts";
+import { getBeijingDate } from "./date.ts";
+
+export type SendDailyBriefOptions = {
+  idempotencyKey?: string;
+  runId?: string;
+};
 
 export function createRunId() {
-  const date = new Date().toISOString().slice(0, 10);
+  const date = getBeijingDate();
   const nonce = Math.random().toString(36).slice(2, 8);
   return `brief_${date}_${nonce}`;
 }
@@ -39,8 +45,11 @@ export function validateSendBriefInput(runId: string, recipientEmail: string) {
   return normalizedEmail;
 }
 
-export async function sendDailyBrief(recipientEmail: string): Promise<SendBriefResponse> {
-  const runId = createRunId();
+export async function sendDailyBrief(
+  recipientEmail: string,
+  options: SendDailyBriefOptions = {},
+): Promise<SendBriefResponse> {
+  const runId = options.runId ?? createRunId();
 
   try {
     await createSendRecord(runId, recipientEmail.trim());
@@ -93,7 +102,7 @@ export async function sendDailyBrief(recipientEmail: string): Promise<SendBriefR
           to: normalizedEmail,
           subject: `今日晨报 ${date}`,
           html,
-          idempotencyKey: runId,
+          idempotencyKey: options.idempotencyKey ?? runId,
         }),
     );
 
@@ -419,17 +428,6 @@ function createFailure(
     errorCode,
     message,
   };
-}
-
-function getBeijingDate() {
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  })
-    .format(new Date())
-    .replace(/\//g, "-");
 }
 
 function isSendBriefError(error: unknown): error is SendBriefErrorResponse {

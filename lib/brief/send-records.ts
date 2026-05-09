@@ -7,6 +7,7 @@ import type {
   SendRecordSummary,
 } from "./types.ts";
 import { getPrismaClient } from "../db/prisma.ts";
+import { getBeijingDateUtcRange } from "./date.ts";
 
 export async function createSendRecord(runId: string, recipientEmail: string) {
   if (!hasDatabaseConnectionString()) {
@@ -87,7 +88,54 @@ export async function listSendRecords(limit = 20): Promise<SendRecordSummary[]> 
     take: Math.min(Math.max(limit, 1), 100),
   });
 
-  return records.map((record) => ({
+  return records.map(toSendRecordSummary);
+}
+
+export async function findSentRecordForRecipientOnBeijingDate(
+  recipientEmail: string,
+  date: string,
+): Promise<SendRecordSummary | null> {
+  if (!hasDatabaseConnectionString()) {
+    return null;
+  }
+
+  const prisma = getPrismaClient();
+  const { start, end } = getBeijingDateUtcRange(date);
+  const normalizedEmail = recipientEmail.trim().toLowerCase();
+  const records = await prisma.sendRecord.findMany({
+    where: {
+      status: "sent",
+      requestedAt: {
+        gte: start,
+        lt: end,
+      },
+    },
+    orderBy: {
+      requestedAt: "desc",
+    },
+    take: 100,
+  });
+
+  const record = records.find((item) => item.recipientEmail.trim().toLowerCase() === normalizedEmail);
+
+  return record ? toSendRecordSummary(record) : null;
+}
+
+function toSendRecordSummary(record: {
+  id: string;
+  runId: string;
+  recipientEmail: string;
+  status: string;
+  generationStatus: string;
+  sendStatus: string;
+  failedStep: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  emailId: string | null;
+  requestedAt: Date;
+  completedAt: Date | null;
+}): SendRecordSummary {
+  return {
     id: record.id,
     runId: record.runId,
     recipientEmail: record.recipientEmail,
@@ -100,7 +148,7 @@ export async function listSendRecords(limit = 20): Promise<SendRecordSummary[]> 
     emailId: record.emailId,
     requestedAt: record.requestedAt.toISOString(),
     completedAt: record.completedAt?.toISOString() ?? null,
-  }));
+  };
 }
 
 export async function getSendRecord(runId: string): Promise<SendRecordDetail | null> {
