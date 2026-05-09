@@ -38,6 +38,21 @@ export type DailyBrief = {
   finalTakeaway: string;
 };
 
+export type SearchResult = {
+  title: string;
+  snippet: string;
+  url: string;
+  sourceName?: string;
+  publishedAt?: string;
+};
+
+export type SectionSearchResults = {
+  key: BriefSectionKey;
+  title: DailyBriefSection["title"];
+  query: string;
+  results: SearchResult[];
+};
+
 export type SendBriefSuccessResponse = {
   ok: true;
   runId: string;
@@ -51,6 +66,12 @@ export type SendBriefErrorCode =
   | "MISSING_RESEND_API_KEY"
   | "MISSING_ZHIPU_API_KEY"
   | "MISSING_DEEPSEEK_API_KEY"
+  | "MISSING_EMAIL_FROM"
+  | "ZHIPU_SEARCH_FAILED"
+  | "DEEPSEEK_REQUEST_FAILED"
+  | "DEEPSEEK_INVALID_JSON"
+  | "BRIEF_SCHEMA_INVALID"
+  | "EMAIL_RENDER_FAILED"
   | "RESEND_SEND_FAILED"
   | "UNKNOWN_ERROR";
 

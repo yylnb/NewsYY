@@ -1,4 +1,7 @@
 import type {
+  DailyBrief,
+  DailyBriefSection,
+  SectionSearchResults,
   SendBriefErrorCode,
   SendBriefErrorResponse,
   SendBriefResponse,
@@ -6,6 +9,10 @@ import type {
 } from "./types.ts";
 import { createMockBrief } from "./mock-brief.ts";
 import { isMockModeEnabled } from "../config/env.ts";
+import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
+import { generateWithDeepSeek } from "../vendors/deepseek.ts";
+import { sendWithResend } from "../vendors/resend.ts";
+import { searchWithZhipu } from "../vendors/zhipu-search.ts";
 
 export function createRunId() {
   const date = new Date().toISOString().slice(0, 10);
@@ -13,20 +20,325 @@ export function createRunId() {
   return `brief_${date}_${nonce}`;
 }
 
-export function validateSendBriefInput(recipientEmail: string) {
+export function validateSendBriefInput(runId: string, recipientEmail: string) {
   const normalizedEmail = recipientEmail.trim();
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   if (!emailPattern.test(normalizedEmail)) {
-    throw createFailure(
-      createRunId(),
-      "validate",
-      "INVALID_RECIPIENT_EMAIL",
-      "收件邮箱格式不合法",
-    );
+    throw createFailure(runId, "validate", "INVALID_RECIPIENT_EMAIL", "收件邮箱格式不合法");
   }
 
   return normalizedEmail;
+}
+
+export async function sendDailyBrief(recipientEmail: string): Promise<SendBriefResponse> {
+  const runId = createRunId();
+
+  try {
+    const normalizedEmail = validateSendBriefInput(runId, recipientEmail);
+    const date = getBeijingDate();
+
+    if (isMockModeEnabled()) {
+      return createMockSuccess(runId, normalizedEmail, date);
+    }
+
+    ensureConfigured(runId);
+
+    const searchResults = await withFailureMapping(
+      runId,
+      "search",
+      "ZHIPU_SEARCH_FAILED",
+      "智谱搜索失败",
+      () => searchDailyBriefSources(date),
+    );
+
+    const brief = await withFailureMapping(
+      runId,
+      "generate",
+      "DEEPSEEK_REQUEST_FAILED",
+      "DeepSeek 生成失败",
+      () => generateDailyBrief(runId, date, searchResults),
+    );
+
+    const html = await withFailureMapping(
+      runId,
+      "render",
+      "EMAIL_RENDER_FAILED",
+      "邮件 HTML 渲染失败",
+      async () => renderBriefEmailHtml(brief),
+    );
+
+    const emailResult = await withFailureMapping(
+      runId,
+      "send",
+      "RESEND_SEND_FAILED",
+      "Resend 发送失败",
+      () =>
+        sendWithResend({
+          from: process.env.EMAIL_FROM?.trim() ?? "",
+          to: normalizedEmail,
+          subject: `今日晨报 ${date}`,
+          html,
+          idempotencyKey: runId,
+        }),
+    );
+
+    return {
+      ok: true,
+      runId,
+      emailId: emailResult.emailId,
+      status: "sent",
+      brief,
+    };
+  } catch (error) {
+    if (isSendBriefError(error)) {
+      return error;
+    }
+
+    return createFailure(runId, "send", "UNKNOWN_ERROR", "发送流程发生未识别错误");
+  }
+}
+
+function createMockSuccess(
+  runId: string,
+  normalizedEmail: string,
+  date: string,
+): SendBriefSuccessResponse {
+  const brief = createMockBrief(date);
+  const mockEmailId = `mock_${normalizedEmail.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12) || "brief"}`;
+
+  return {
+    ok: true,
+    runId,
+    emailId: mockEmailId,
+    status: "sent",
+    brief,
+  };
+}
+
+function ensureConfigured(runId: string) {
+  if (!process.env.RESEND_API_KEY?.trim()) {
+    throw createFailure(runId, "send", "MISSING_RESEND_API_KEY", "缺少 RESEND_API_KEY");
+  }
+
+  if (!process.env.EMAIL_FROM?.trim()) {
+    throw createFailure(runId, "send", "MISSING_EMAIL_FROM", "缺少 EMAIL_FROM");
+  }
+
+  if (!process.env.ZHIPU_API_KEY?.trim()) {
+    throw createFailure(runId, "search", "MISSING_ZHIPU_API_KEY", "缺少 ZHIPU_API_KEY");
+  }
+
+  if (!process.env.DEEPSEEK_API_KEY?.trim()) {
+    throw createFailure(runId, "generate", "MISSING_DEEPSEEK_API_KEY", "缺少 DEEPSEEK_API_KEY");
+  }
+}
+
+async function searchDailyBriefSources(date: string): Promise<SectionSearchResults[]> {
+  const queries = buildSearchQueries(date);
+  const results = await Promise.all(
+    queries.map(async (section) => ({
+      ...section,
+      results: await searchWithZhipu(section.query),
+    })),
+  );
+
+  for (const section of results) {
+    if (section.results.length < 3) {
+      throw new Error(`${section.title} 栏目搜索结果不足 3 条`);
+    }
+  }
+
+  return results;
+}
+
+function buildSearchQueries(date: string) {
+  return [
+    {
+      key: "tech" as const,
+      title: "科技" as const,
+      query: `${date} 最近24小时 AI 互联网 芯片 创业公司 重要科技新闻`,
+    },
+    {
+      key: "world" as const,
+      title: "全球" as const,
+      query: `${date} 最近24小时 国际政治 宏观经济 地缘冲突 全球重要新闻`,
+    },
+    {
+      key: "football" as const,
+      title: "足球" as const,
+      query: `${date} 最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程`,
+    },
+  ];
+}
+
+async function generateDailyBrief(
+  runId: string,
+  date: string,
+  searchResults: SectionSearchResults[],
+): Promise<DailyBrief> {
+  const rawText = await generateWithDeepSeek([
+    {
+      role: "system",
+      content:
+        "你是中文每日晨报编辑。只输出合法 JSON，不要输出 Markdown。内容必须基于用户提供的搜索结果，不能编造来源链接。",
+    },
+    {
+      role: "user",
+      content: buildWritingPrompt(date, searchResults),
+    },
+  ]);
+
+  const parsed = parseBriefJson(runId, rawText);
+  return validateDailyBrief(runId, parsed);
+}
+
+function buildWritingPrompt(date: string, searchResults: SectionSearchResults[]) {
+  return `
+请根据以下搜索结果生成一份中文每日晨报。
+
+固定主题：科技、全球新闻、足球。
+日期：${date}，使用北京时间。
+
+要求：
+1. 输出必须是一个 JSON object。
+2. JSON 结构必须完全匹配：
+{
+  "date": "YYYY-MM-DD",
+  "title": "科技、全球与足球每日晨报",
+  "openingSummary": "3到5句话的开场摘要",
+  "sections": [
+    {
+      "key": "tech",
+      "title": "科技",
+      "items": [
+        {
+          "title": "新闻标题",
+          "summary": "简洁摘要",
+          "whyItMatters": "为什么重要",
+          "sourceName": "来源名称",
+          "sourceUrl": "https://example.com"
+        }
+      ]
+    }
+  ],
+  "finalTakeaway": "一句今日重点总结"
+}
+3. sections 必须包含 tech、world、football 三个栏目。
+4. 每个栏目 3 到 5 条。
+5. 每条 sourceUrl 必须来自下面搜索结果，不能编造。
+6. 语言简洁，适合早晨邮件快速阅读。
+
+搜索结果：
+${JSON.stringify(searchResults, null, 2)}
+`;
+}
+
+function parseBriefJson(runId: string, rawText: string): unknown {
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    throw createFailure(runId, "generate", "DEEPSEEK_INVALID_JSON", "DeepSeek 返回内容不是合法 JSON");
+  }
+}
+
+function validateDailyBrief(runId: string, value: unknown): DailyBrief {
+  if (!isRecord(value)) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报 JSON 结构不是对象");
+  }
+
+  const sections = value.sections;
+
+  if (
+    typeof value.date !== "string" ||
+    typeof value.title !== "string" ||
+    typeof value.openingSummary !== "string" ||
+    typeof value.finalTakeaway !== "string" ||
+    !Array.isArray(sections)
+  ) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报 JSON 缺少必要字段");
+  }
+
+  const validatedSections = sections.map((section) => validateDailyBriefSection(runId, section));
+  const sectionKeys = new Set(validatedSections.map((section) => section.key));
+
+  if (!sectionKeys.has("tech") || !sectionKeys.has("world") || !sectionKeys.has("football")) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报必须包含科技、全球、足球三个栏目");
+  }
+
+  return {
+    date: value.date,
+    title: value.title,
+    openingSummary: value.openingSummary,
+    sections: validatedSections,
+    finalTakeaway: value.finalTakeaway,
+  };
+}
+
+function validateDailyBriefSection(runId: string, value: unknown): DailyBriefSection {
+  if (!isRecord(value) || !Array.isArray(value.items)) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目结构不合法");
+  }
+
+  if (value.key !== "tech" && value.key !== "world" && value.key !== "football") {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目 key 不合法");
+  }
+
+  if (value.title !== "科技" && value.title !== "全球" && value.title !== "足球") {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目 title 不合法");
+  }
+
+  const items = value.items.map((item) => {
+    if (!isRecord(item)) {
+      throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报条目结构不合法");
+    }
+
+    if (
+      typeof item.title !== "string" ||
+      typeof item.summary !== "string" ||
+      typeof item.whyItMatters !== "string" ||
+      typeof item.sourceUrl !== "string"
+    ) {
+      throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报条目缺少必要字段");
+    }
+
+    return {
+      title: item.title,
+      summary: item.summary,
+      whyItMatters: item.whyItMatters,
+      sourceName: typeof item.sourceName === "string" ? item.sourceName : undefined,
+      sourceUrl: item.sourceUrl,
+    };
+  });
+
+  if (items.length < 3 || items.length > 5) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "每个栏目必须包含 3 到 5 条内容");
+  }
+
+  return {
+    key: value.key,
+    title: value.title,
+    items,
+  };
+}
+
+async function withFailureMapping<T>(
+  runId: string,
+  failedStep: SendBriefErrorResponse["failedStep"],
+  errorCode: SendBriefErrorCode,
+  prefix: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await task();
+  } catch (error) {
+    if (isSendBriefError(error)) {
+      throw error;
+    }
+
+    const message = error instanceof Error ? error.message : "未知错误";
+    throw createFailure(runId, failedStep, errorCode, `${prefix}：${message}`);
+  }
 }
 
 function createFailure(
@@ -45,63 +357,15 @@ function createFailure(
   };
 }
 
-function ensureConfigured(runId: string) {
-  if (!process.env.RESEND_API_KEY?.trim()) {
-    throw createFailure(runId, "send", "MISSING_RESEND_API_KEY", "缺少 RESEND_API_KEY");
-  }
-
-  if (!process.env.ZHIPU_API_KEY?.trim()) {
-    throw createFailure(runId, "search", "MISSING_ZHIPU_API_KEY", "缺少 ZHIPU_API_KEY");
-  }
-
-  if (!process.env.DEEPSEEK_API_KEY?.trim()) {
-    throw createFailure(runId, "generate", "MISSING_DEEPSEEK_API_KEY", "缺少 DEEPSEEK_API_KEY");
-  }
-}
-
-export async function sendDailyBrief(recipientEmail: string): Promise<SendBriefResponse> {
-  const runId = createRunId();
-  const normalizedEmail = validateSendBriefInput(recipientEmail);
-
-  try {
-    if (!isMockModeEnabled()) {
-      ensureConfigured(runId);
-
-      return createFailure(
-        runId,
-        "send",
-        "UNKNOWN_ERROR",
-        "真实供应商接入尚未开始，第 0 版请先使用 USE_MOCK_SERVICES=true",
-      );
-    }
-
-    const date = new Intl.DateTimeFormat("zh-CN", {
-      timeZone: "Asia/Shanghai",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    })
-      .format(new Date())
-      .replace(/\//g, "-");
-
-    const brief = createMockBrief(date);
-    const mockEmailId = `mock_${normalizedEmail.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12) || "brief"}`;
-    const response: SendBriefSuccessResponse = {
-      ok: true,
-      runId,
-      emailId: mockEmailId,
-      status: "sent",
-      brief,
-    };
-
-    return response;
-  } catch (error) {
-    if (isSendBriefError(error)) {
-      return error;
-    }
-
-    return createFailure(runId, "send", "UNKNOWN_ERROR", "发送流程发生未识别错误");
-  }
+function getBeijingDate() {
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .format(new Date())
+    .replace(/\//g, "-");
 }
 
 function isSendBriefError(error: unknown): error is SendBriefErrorResponse {
@@ -112,4 +376,8 @@ function isSendBriefError(error: unknown): error is SendBriefErrorResponse {
       "status" in error &&
       "failedStep" in error,
   );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }

@@ -177,11 +177,11 @@ export function BriefingConsole({
         <section className="stack-lg">
           <div className="panel send-panel stack-md">
             <div className="stack-sm">
-              <p className="meta-text">Version 0 / Split Runtime</p>
+              <p className="meta-text">Version 1 / AI Pipeline</p>
               <h1 className="section-title">科技 + 全球 + 足球每日晨报</h1>
               <p className="body-copy">
-                前端和后端已经拆成两个端口。Next 页面运行在 `3000`，独立 API 服务运行在 `3001`，
-                这样更接近你后续上线部署的结构。
+                独立后端会依次调用智谱搜索、DeepSeek 生成和 Resend 发信。保留 mock
+                开关用于本地快速检查页面和接口。
               </p>
             </div>
 
@@ -278,7 +278,7 @@ export function BriefingConsole({
           </div>
 
           <div className="status-message" data-status="warning">
-            第 0 版默认使用 mock 数据。将 `.env` 中 `USE_MOCK_SERVICES` 设为 `false` 后，会开始强校验真实服务环境变量。
+            将 `.env` 中 `USE_MOCK_SERVICES` 设为 `false` 后，会调用真实的智谱、DeepSeek 和 Resend 服务。
           </div>
 
           <div className="preview-grid">
