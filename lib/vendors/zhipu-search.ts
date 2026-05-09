@@ -13,6 +13,18 @@ type ZhipuSearchResponse = {
 };
 
 export async function searchWithZhipu(query: string): Promise<SearchResult[]> {
+  return searchWithZhipuRequest({
+    query,
+    count: 8,
+    recencyFilter: "oneDay",
+  });
+}
+
+export async function searchWithZhipuRequest(input: {
+  query: string;
+  count?: number;
+  recencyFilter?: string;
+}): Promise<SearchResult[]> {
   const apiKey = process.env.ZHIPU_API_KEY?.trim();
 
   if (!apiKey) {
@@ -26,11 +38,11 @@ export async function searchWithZhipu(query: string): Promise<SearchResult[]> {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      search_query: query,
+      search_query: input.query,
       search_engine: process.env.ZHIPU_SEARCH_ENGINE?.trim() || "search_std",
       search_intent: false,
-      count: 8,
-      search_recency_filter: "oneDay",
+      count: input.count ?? 8,
+      ...(input.recencyFilter ? { search_recency_filter: input.recencyFilter } : {}),
       content_size: "medium",
     }),
   });
@@ -41,7 +53,7 @@ export async function searchWithZhipu(query: string): Promise<SearchResult[]> {
     throw new Error(payload?.error?.message || `智谱搜索请求失败：HTTP ${response.status}`);
   }
 
-  const rawResults = payload?.search_result ?? payload?.data?.search_result ?? [];
+  const rawResults = extractSearchItems(payload);
 
   return rawResults.map(normalizeSearchItem).filter((item): item is SearchResult => Boolean(item));
 }
@@ -73,4 +85,57 @@ function readString(record: Record<string, unknown>, keys: string[]) {
   }
 
   return undefined;
+}
+
+function extractSearchItems(payload: ZhipuSearchResponse | null): ZhipuSearchItem[] {
+  if (!payload) {
+    return [];
+  }
+
+  const data = readObject(payload, "data");
+  const candidates = [
+    payload.search_result,
+    payload.data?.search_result,
+    readArray(payload, "results"),
+    readArray(payload, "items"),
+    data ? readArray(data, "results") : undefined,
+    data ? readArray(data, "items") : undefined,
+  ].filter(Array.isArray) as unknown[][];
+
+  return candidates
+    .flat()
+    .flatMap((item) => expandNestedItem(item))
+    .filter(isRecord);
+}
+
+function expandNestedItem(item: unknown): ZhipuSearchItem[] {
+  if (!isRecord(item)) {
+    return [];
+  }
+
+  const nestedResults = [
+    readArray(item, "search_result"),
+    readArray(item, "results"),
+    readArray(item, "items"),
+  ].filter(Array.isArray) as unknown[][];
+
+  if (nestedResults.length > 0) {
+    return nestedResults.flat().filter(isRecord);
+  }
+
+  return [item];
+}
+
+function readArray(record: Record<string, unknown>, key: string) {
+  const value = record[key];
+  return Array.isArray(value) ? value : undefined;
+}
+
+function readObject(record: Record<string, unknown>, key: string) {
+  const value = record[key];
+  return isRecord(value) ? value : undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }

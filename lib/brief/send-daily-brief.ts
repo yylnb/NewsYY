@@ -12,7 +12,7 @@ import { isMockModeEnabled } from "../config/env.ts";
 import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
 import { generateWithDeepSeek } from "../vendors/deepseek.ts";
 import { sendWithResend } from "../vendors/resend.ts";
-import { searchWithZhipu } from "../vendors/zhipu-search.ts";
+import { searchWithZhipuRequest } from "../vendors/zhipu-search.ts";
 
 export function createRunId() {
   const date = new Date().toISOString().slice(0, 10);
@@ -138,8 +138,10 @@ async function searchDailyBriefSources(date: string): Promise<SectionSearchResul
   const queries = buildSearchQueries(date);
   const results = await Promise.all(
     queries.map(async (section) => ({
-      ...section,
-      results: await searchWithZhipu(section.query),
+      key: section.key,
+      title: section.title,
+      query: section.queries[0].query,
+      results: await searchSectionWithFallback(section),
     })),
   );
 
@@ -157,19 +159,60 @@ function buildSearchQueries(date: string) {
     {
       key: "tech" as const,
       title: "科技" as const,
-      query: `${date} 最近24小时 AI 互联网 芯片 创业公司 重要科技新闻`,
+      queries: [
+        { query: `${date} 最近24小时 AI 互联网 芯片 创业公司 重要科技新闻`, recencyFilter: "oneDay" },
+        { query: `最近24小时 AI 互联网 芯片 创业公司 重要科技新闻`, recencyFilter: "oneDay" },
+        { query: `AI 互联网 芯片 创业公司 重要科技新闻`, recencyFilter: undefined },
+      ],
     },
     {
       key: "world" as const,
       title: "全球" as const,
-      query: `${date} 最近24小时 国际政治 宏观经济 地缘冲突 全球重要新闻`,
+      queries: [
+        { query: `${date} 最近24小时 国际政治 宏观经济 地缘冲突 全球重要新闻`, recencyFilter: "oneDay" },
+        { query: `最近24小时 国际政治 宏观经济 地缘冲突 全球重要新闻`, recencyFilter: "oneDay" },
+        { query: `国际政治 宏观经济 地缘冲突 全球重要新闻`, recencyFilter: undefined },
+      ],
     },
     {
       key: "football" as const,
       title: "足球" as const,
-      query: `${date} 最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程`,
+      queries: [
+        { query: `${date} 最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程`, recencyFilter: "oneDay" },
+        { query: `最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程`, recencyFilter: "oneDay" },
+        { query: `五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程`, recencyFilter: undefined },
+      ],
     },
   ];
+}
+
+async function searchSectionWithFallback(section: {
+  key: "tech" | "world" | "football";
+  title: "科技" | "全球" | "足球";
+  queries: Array<{ query: string; recencyFilter?: string }>;
+}) {
+  const merged = new Map<string, SectionSearchResults["results"][number]>();
+
+  for (const queryConfig of section.queries) {
+    const results = await searchWithZhipuRequest({
+      query: queryConfig.query,
+      count: 10,
+      recencyFilter: queryConfig.recencyFilter,
+    });
+
+    for (const item of results) {
+      const dedupeKey = item.url || item.title;
+      if (!merged.has(dedupeKey)) {
+        merged.set(dedupeKey, item);
+      }
+    }
+
+    if (merged.size >= 5) {
+      break;
+    }
+  }
+
+  return Array.from(merged.values()).slice(0, 5);
 }
 
 async function generateDailyBrief(
