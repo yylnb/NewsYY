@@ -146,8 +146,8 @@ async function searchDailyBriefSources(date: string): Promise<SectionSearchResul
   );
 
   for (const section of results) {
-    if (section.results.length < 3) {
-      throw new Error(`${section.title} 栏目搜索结果不足 3 条`);
+    if (section.results.length === 0) {
+      throw new Error(`${section.title} 栏目没有拿到任何搜索结果`);
     }
   }
 
@@ -171,7 +171,9 @@ function buildSearchQueries(date: string) {
       queries: [
         { query: `${date} 最近24小时 国际政治 宏观经济 地缘冲突 全球重要新闻`, recencyFilter: "oneDay" },
         { query: `最近24小时 国际政治 宏观经济 地缘冲突 全球重要新闻`, recencyFilter: "oneDay" },
+        { query: `最近24小时 国际新闻 环球要闻 突发 国际局势`, recencyFilter: "oneDay" },
         { query: `国际政治 宏观经济 地缘冲突 全球重要新闻`, recencyFilter: undefined },
+        { query: `国际新闻 环球要闻 国际局势`, recencyFilter: undefined },
       ],
     },
     {
@@ -268,7 +270,7 @@ function buildWritingPrompt(date: string, searchResults: SectionSearchResults[])
   "finalTakeaway": "一句今日重点总结"
 }
 3. sections 必须包含 tech、world、football 三个栏目。
-4. 每个栏目 3 到 5 条。
+4. 优先每个栏目 3 到 5 条；如果某个栏目提供的搜索结果不足 3 条，可以输出 1 到 2 条，但不能编造。
 5. 每条 sourceUrl 必须来自下面搜索结果，不能编造。
 6. 语言简洁，适合早晨邮件快速阅读。
 
@@ -354,8 +356,8 @@ function validateDailyBriefSection(runId: string, value: unknown): DailyBriefSec
     };
   });
 
-  if (items.length < 3 || items.length > 5) {
-    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "每个栏目必须包含 3 到 5 条内容");
+  if (items.length < 1 || items.length > 5) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "每个栏目必须包含 1 到 5 条内容");
   }
 
   return {
