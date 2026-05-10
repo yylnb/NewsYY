@@ -114,25 +114,17 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
   return (
     <div className="app-shell app-frame">
-      <header className="panel topbar history-topbar">
-        <div className="topbar-item">
-          <span className="topbar-label">Version</span>
-          <p className="topbar-value">第二版发送记录</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Records</span>
-          <p className="topbar-value">{records.length}</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Backend API</span>
-          <p className="topbar-value meta-text">{apiBaseUrl}</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Navigation</span>
-          <p className="topbar-value">
-            <a href="/">发送台</a> / <a href="/admin">管理后台</a>
-          </p>
-        </div>
+      <header className="site-nav glass-panel">
+        <a className="brand-lockup" href="/">
+          <span className="brand-mark">晨</span>
+          <span>每日晨报</span>
+        </a>
+        <nav className="nav-links" aria-label="主导航">
+          <a href="/">发送台</a>
+          <a href="/history">发送记录</a>
+          <a href="/admin">管理后台</a>
+        </nav>
+        <span className="env-chip">{records.length} 条记录</span>
       </header>
 
       <main className="history-grid">

@@ -24,19 +24,19 @@ const STEP_DEFINITIONS = [
 ] as const;
 
 const INITIAL_BRIEF: DailyBrief = {
-  date: "等待生成",
+  date: "示例预览",
   title: "科技、全球与足球每日晨报",
-  openingSummary: "点击发送后，最近一次生成的晨报预览会显示在这里。",
+  openingSummary: "一封适合早上 3 分钟读完的邮件：先给你今日重点，再按科技、全球、足球拆成可快速扫读的条目。",
   sections: [
     {
       key: "tech",
       title: "科技",
       items: [
         {
-          title: "等待生成内容",
-          summary: "完成第 1 版接入后，这里会展示真实新闻摘要。",
-          whyItMatters: "当前第 0 版先完成页面和接口结构。",
-          sourceName: "系统占位",
+          title: "AI 产品与芯片供应链继续成为科技主线",
+          summary: "晨报会把产品发布、模型进展、芯片公司动态合并成少量高信噪比条目。",
+          whyItMatters: "适合在通勤前快速判断哪些变化值得继续追踪。",
+          sourceName: "示例来源",
           sourceUrl: "#",
         },
       ],
@@ -46,10 +46,10 @@ const INITIAL_BRIEF: DailyBrief = {
       title: "全球",
       items: [
         {
-          title: "等待生成内容",
-          summary: "页面预览结构已经就位，后续会填充真实内容。",
-          whyItMatters: "这能保证后端返回结构落地后无需重做 UI。",
-          sourceName: "系统占位",
+          title: "宏观、市场与公共事件按影响度排序",
+          summary: "全球栏目会优先选取公开来源明确、对市场或日常判断有影响的新闻。",
+          whyItMatters: "减少无关噪音，让你先看到最该知道的变化。",
+          sourceName: "示例来源",
           sourceUrl: "#",
         },
       ],
@@ -59,16 +59,16 @@ const INITIAL_BRIEF: DailyBrief = {
       title: "足球",
       items: [
         {
-          title: "等待生成内容",
-          summary: "当前重点是打通发送控制台的交互流程。",
-          whyItMatters: "后续只需要替换数据来源，不必改页面骨架。",
-          sourceName: "系统占位",
+          title: "比赛结果、赛程与转会线索集中呈现",
+          summary: "足球栏目保留比分、赛程和关键转会信息，不把邮件变成长篇赛评。",
+          whyItMatters: "保持晨报节奏轻，适合每天连续阅读。",
+          sourceName: "示例来源",
           sourceUrl: "#",
         },
       ],
     },
   ],
-  finalTakeaway: "第 0 版先建立骨架，第 1 版再接真实服务。",
+  finalTakeaway: "你只需要设置偏好，系统每天按同一结构把重点发到邮箱。",
 };
 
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
@@ -111,8 +111,9 @@ export function BriefingConsole({
   const [authEmail, setAuthEmail] = useState(defaultRecipientEmail);
   const [loginCode, setLoginCode] = useState("");
   const [authToken, setAuthToken] = useState("");
+  const [codeRequested, setCodeRequested] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
-  const [authMessage, setAuthMessage] = useState("登录后会以你的账号邮箱发送，并记录到用户名下。");
+  const [authMessage, setAuthMessage] = useState("输入邮箱即可开始，mock 模式会直接返回验证码。");
   const [authStatus, setAuthStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
   const [preferenceStatus, setPreferenceStatus] = useState<"idle" | "saving" | "failed">("idle");
@@ -251,6 +252,7 @@ export function BriefingConsole({
       }
 
       setAuthStatus("idle");
+      setCodeRequested(true);
       setAuthMessage(payload.debugCode ? `${payload.message} 验证码：${payload.debugCode}` : payload.message);
     } catch (error) {
       setAuthStatus("failed");
@@ -282,6 +284,7 @@ export function BriefingConsole({
       setPreferences(payload.user.preferences);
       setRecipientEmail(payload.user.email);
       setLoginCode("");
+      setCodeRequested(false);
       setAuthStatus("idle");
       setAuthMessage("登录成功，发送记录会绑定到当前用户。");
     } catch (error) {
@@ -328,6 +331,7 @@ export function BriefingConsole({
     setAuthToken("");
     setUser(null);
     setPreferences(DEFAULT_PREFERENCES);
+    setCodeRequested(false);
     setAuthMessage("已退出登录。");
   }
 
@@ -367,83 +371,74 @@ export function BriefingConsole({
   }
 
   return (
-    <div className="app-shell app-frame">
-      <header className="panel topbar">
-        <div className="topbar-item">
-          <span className="topbar-label">Product</span>
-          <p className="topbar-value">每日晨报控制台</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Beijing Date</span>
-          <p className="topbar-value meta-text">{dateLabel}</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Environment</span>
-          <p className="topbar-value">{environmentLabel}</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Backend API</span>
-          <p className="topbar-value meta-text">{apiBaseUrl}</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">History</span>
-          <p className="topbar-value">
-            <a href="/history">查看发送记录</a>
-          </p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Admin</span>
-          <p className="topbar-value">
-            <a href="/admin">管理后台</a>
-          </p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">User</span>
-          <p className="topbar-value">{user ? user.email : "未登录"}</p>
-        </div>
+    <div className="app-shell app-frame product-frame">
+      <header className="site-nav glass-panel">
+        <a className="brand-lockup" href="/">
+          <span className="brand-mark">晨</span>
+          <span>每日晨报</span>
+        </a>
+        <nav className="nav-links" aria-label="主导航">
+          <a href="#sample">成果预览</a>
+          {user ? <a href="#preferences">偏好设置</a> : null}
+          <a href="/history">发送记录</a>
+          <a href="/admin">管理后台</a>
+        </nav>
+        <span className="env-chip">{environmentLabel}</span>
       </header>
 
-      <main className="console-grid">
-        <section className="stack-lg">
-          <div className="panel send-panel stack-md">
-            <div className="stack-sm">
-              <p className="meta-text">Version 4 / User Account</p>
-              <h1 className="section-title">科技 + 全球 + 足球每日晨报</h1>
-              <p className="body-copy">
-                登录后，晨报发送会绑定到你的用户账号；暂停订阅后，定时任务会跳过该用户。
-              </p>
+      <main className="landing-flow">
+        <section className="hero-section">
+          <div className="hero-copy">
+            <div className="hero-date">{dateLabel}</div>
+            <h1>每天早上，邮箱里只出现真正该看的重点</h1>
+            <p>
+              科技、全球要闻和足球动态会被整理成一封轻量晨报。先留下邮箱，之后再用偏好把内容调成你想看的样子。
+            </p>
+            <div className="hero-actions">
+              <a className="primary-button state-transition" href={user ? "#send" : "#signup"}>
+                {user ? "发送今日晨报" : "开始使用"}
+              </a>
+              <a className="secondary-button state-transition" href="#sample">
+                查看示例
+              </a>
             </div>
+          </div>
 
-            <section className="account-box stack-md">
-              {user ? (
-                <>
-                  <div className="detail-grid">
-                    <Detail label="账号邮箱" value={user.email} />
-                    <Detail label="订阅状态" value={user.subscriptionStatus === "active" ? "已启用" : "已暂停"} />
-                  </div>
-                  <div className="button-row">
-                    <button className="secondary-button state-transition" type="button" onClick={toggleSubscription}>
-                      {user.subscriptionStatus === "active" ? "暂停订阅" : "启用订阅"}
-                    </button>
-                    <button className="secondary-button state-transition" type="button" onClick={logout}>
-                      退出登录
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <label className="stack-sm" htmlFor="auth-email">
-                    <span className="field-label">登录邮箱</span>
-                    <input
-                      id="auth-email"
-                      className="text-input state-transition"
-                      type="email"
-                      value={authEmail}
-                      onChange={(event) => setAuthEmail(event.target.value)}
-                      placeholder="name@example.com"
-                      autoComplete="email"
-                    />
-                  </label>
+          <section className="glass-panel signup-card" id="signup" aria-label="邮箱登录">
+            {user ? (
+              <>
+                <div className="signup-status">
+                  <span className="status-dot" data-status={user.subscriptionStatus} />
+                  <span>{user.subscriptionStatus === "active" ? "订阅已启用" : "订阅已暂停"}</span>
+                </div>
+                <h2>欢迎回来</h2>
+                <p className="body-copy">{user.email}</p>
+                <div className="button-row">
+                  <button className="secondary-button state-transition" type="button" onClick={toggleSubscription}>
+                    {user.subscriptionStatus === "active" ? "暂停订阅" : "启用订阅"}
+                  </button>
+                  <button className="ghost-button state-transition" type="button" onClick={logout}>
+                    退出
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2>用邮箱开始</h2>
+                <p className="body-copy">只需要一个邮箱。验证码通过后，你就可以保存偏好并接收晨报。</p>
+                <label className="stack-sm" htmlFor="auth-email">
+                  <span className="field-label">邮箱</span>
+                  <input
+                    id="auth-email"
+                    className="text-input state-transition"
+                    type="email"
+                    value={authEmail}
+                    onChange={(event) => setAuthEmail(event.target.value)}
+                    placeholder="name@example.com"
+                    autoComplete="email"
+                  />
+                </label>
+                {codeRequested ? (
                   <label className="stack-sm" htmlFor="auth-code">
                     <span className="field-label">验证码</span>
                     <input
@@ -455,71 +450,100 @@ export function BriefingConsole({
                       placeholder="6 位数字"
                     />
                   </label>
-                  <div className="button-row">
+                ) : null}
+                <div className="button-row">
+                  <button className="primary-button state-transition" type="button" onClick={codeRequested ? verifyLoginCode : requestLoginCode}>
+                    {authStatus === "loading" ? "处理中" : codeRequested ? "登录" : "获取验证码"}
+                  </button>
+                  {codeRequested ? (
                     <button className="secondary-button state-transition" type="button" onClick={requestLoginCode}>
-                      获取验证码
+                      重新获取
                     </button>
-                    <button className="primary-button state-transition" type="button" onClick={verifyLoginCode}>
-                      登录
-                    </button>
-                  </div>
-                </>
-              )}
-              <p className="helper-text" data-status={authStatus === "failed" ? "error" : "idle"}>
-                {authStatus === "loading" ? "处理中..." : authMessage}
-              </p>
-            </section>
+                  ) : (
+                    <a className="secondary-button state-transition" href="#sample">
+                      先看效果
+                    </a>
+                  )}
+                </div>
+                <p className="helper-text" data-status={authStatus === "failed" ? "error" : "idle"}>
+                  {authStatus === "loading" ? "处理中..." : authMessage}
+                </p>
+              </>
+            )}
+          </section>
+        </section>
 
-            {user ? (
-              <form className="preference-box stack-md" onSubmit={savePreferences}>
-                <div className="stack-sm">
-                  <p className="meta-text">Version 5 / Preferences</p>
-                  <h2 className="section-title">偏好设置</h2>
-                </div>
-                <div className="preference-grid">
-                  <label className="stack-sm" htmlFor="topic-preset">
-                    <span className="field-label">主题选择</span>
-                    <select
-                      id="topic-preset"
-                      className="text-input state-transition"
-                      value={preferences.topicPreset}
-                      onChange={(event) =>
+        <section className="value-strip" aria-label="产品能力">
+          <div>
+            <strong>3 分钟读完</strong>
+            <span>先摘要，再细节</span>
+          </div>
+          <div>
+            <strong>可定制偏好</strong>
+            <span>主题、关键词、风格</span>
+          </div>
+          <div>
+            <strong>可追踪记录</strong>
+            <span>发送、失败、重发都有日志</span>
+          </div>
+        </section>
+
+        {user ? (
+          <section className="workspace-grid">
+            <form className="glass-panel preference-box stack-md" id="preferences" onSubmit={savePreferences}>
+              <div className="section-heading">
+                <span className="section-kicker">Preferences</span>
+                <h2 className="section-title">编辑你的晨报偏好</h2>
+                <p className="body-copy">这些设置会在下一次手动发送和定时发送时生效。</p>
+              </div>
+
+              <div className="preference-block">
+                <span className="field-label">主题选择</span>
+                <div className="segmented-grid" role="group" aria-label="主题选择">
+                  {TOPIC_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      className="segment-button state-transition"
+                      data-active={preferences.topicPreset === option.value}
+                      type="button"
+                      onClick={() =>
                         setPreferences((current) => ({
                           ...current,
-                          topicPreset: event.target.value as UserBriefPreferences["topicPreset"],
+                          topicPreset: option.value,
                         }))
                       }
                     >
-                      {TOPIC_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="stack-sm" htmlFor="content-style">
-                    <span className="field-label">内容风格</span>
-                    <select
-                      id="content-style"
-                      className="text-input state-transition"
-                      value={preferences.contentStyle}
-                      onChange={(event) =>
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="preference-block">
+                <span className="field-label">内容风格</span>
+                <div className="segmented-grid" role="group" aria-label="内容风格">
+                  {STYLE_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      className="segment-button state-transition"
+                      data-active={preferences.contentStyle === option.value}
+                      type="button"
+                      onClick={() =>
                         setPreferences((current) => ({
                           ...current,
-                          contentStyle: event.target.value as UserBriefPreferences["contentStyle"],
+                          contentStyle: option.value,
                         }))
                       }
                     >
-                      {STYLE_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      {option.label}
+                    </button>
+                  ))}
                 </div>
+              </div>
+
+              <div className="preference-grid">
                 <label className="stack-sm" htmlFor="include-keywords">
-                  <span className="field-label">关注关键词</span>
+                  <span className="field-label">希望多看的关键词</span>
                   <textarea
                     id="include-keywords"
                     className="text-input textarea-input state-transition"
@@ -535,7 +559,7 @@ export function BriefingConsole({
                   />
                 </label>
                 <label className="stack-sm" htmlFor="exclude-keywords">
-                  <span className="field-label">排除关键词</span>
+                  <span className="field-label">不想看到的关键词</span>
                   <textarea
                     id="exclude-keywords"
                     className="text-input textarea-input state-transition"
@@ -550,115 +574,105 @@ export function BriefingConsole({
                     rows={3}
                   />
                 </label>
-                <div className="button-row">
-                  <button className="primary-button state-transition" type="submit" disabled={preferenceStatus === "saving"}>
-                    {preferenceStatus === "saving" ? "正在保存" : "保存偏好"}
-                  </button>
-                </div>
-                <p className="helper-text" data-status={preferenceStatus === "failed" ? "error" : "idle"}>
-                  {preferenceMessage}
-                </p>
-              </form>
-            ) : null}
+              </div>
 
-            <form className="recipient-form" onSubmit={handleSubmit}>
-              <label className="stack-sm" htmlFor="recipient-email">
-                <span className="field-label">{user ? "当前用户邮箱" : "收件邮箱"}</span>
-                <input
-                  id="recipient-email"
-                  className="text-input state-transition"
-                  type="email"
-                  value={user?.email ?? recipientEmail}
-                  onChange={(event) => setRecipientEmail(event.target.value)}
-                  placeholder="name@example.com"
-                  autoComplete="email"
-                  disabled={Boolean(user)}
-                />
-              </label>
-              <p
-                className="helper-text"
-                data-status={inlineError ? "error" : "idle"}
-                id="recipient-help"
-              >
-                {inlineError ||
-                  (user
-                    ? "登录模式下只会发送到当前用户邮箱，并绑定发送记录。"
-                    : "未登录时仍保留测试发送能力。")}
+              <div className="button-row">
+                <button className="primary-button state-transition" type="submit" disabled={preferenceStatus === "saving"}>
+                  {preferenceStatus === "saving" ? "正在保存" : "保存偏好"}
+                </button>
+                <a className="secondary-button state-transition" href="/history">
+                  查看发送记录
+                </a>
+              </div>
+              <p className="helper-text" data-status={preferenceStatus === "failed" ? "error" : "idle"}>
+                {preferenceMessage}
               </p>
-              <button
-                type="submit"
-                className="primary-button state-transition"
-                disabled={isPending(status)}
-                aria-busy={isPending(status)}
-              >
-                {isPending(status) ? "正在发送" : "发送今日晨报"}
-              </button>
             </form>
-          </div>
 
-          <div className="panel progress-rail stack-md">
-            <div className="stack-sm">
-              <p className="meta-text">Execution Status</p>
-              <h2 className="section-title">发送进度</h2>
-            </div>
-            <ol className="progress-list">
-              {progressStates.map((step, index) => (
-                <li key={step.label} className="progress-step state-transition" data-state={step.state}>
-                  <span className="progress-step-badge">{index + 1}</span>
-                  <div>
-                    <p className="progress-step-title">{step.label}</p>
-                    <p className="progress-step-copy">{step.copy}</p>
-                  </div>
-                  <span className="meta-text">{step.state}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
+            <section className="glass-panel send-card stack-md" id="send">
+              <div className="section-heading">
+                <span className="section-kicker">Send</span>
+                <h2 className="section-title">发送今日晨报</h2>
+                <p className="body-copy">当前会发送到 {user.email}，并把结果绑定到你的发送记录。</p>
+              </div>
+              <form className="recipient-form" onSubmit={handleSubmit}>
+                <label className="stack-sm" htmlFor="recipient-email">
+                  <span className="field-label">当前用户邮箱</span>
+                  <input
+                    id="recipient-email"
+                    className="text-input state-transition"
+                    type="email"
+                    value={user.email}
+                    onChange={(event) => setRecipientEmail(event.target.value)}
+                    autoComplete="email"
+                    disabled
+                  />
+                </label>
+                <p className="helper-text" data-status={inlineError ? "error" : "idle"} id="recipient-help">
+                  {inlineError || "发送前会检查订阅状态，暂停订阅的用户不会收到邮件。"}
+                </p>
+                <button
+                  type="submit"
+                  className="primary-button state-transition"
+                  disabled={isPending(status)}
+                  aria-busy={isPending(status)}
+                >
+                  {isPending(status) ? "正在发送" : "发送今日晨报"}
+                </button>
+              </form>
 
-          <div className="panel send-result-panel stack-md">
-            <div className="stack-sm">
-              <p className="meta-text">Last Response</p>
-              <h2 className="section-title">结果面板</h2>
-            </div>
+              <ol className="progress-list compact-progress">
+                {progressStates.map((step, index) => (
+                  <li key={step.label} className="progress-step state-transition" data-state={step.state}>
+                    <span className="progress-step-badge">{index + 1}</span>
+                    <div>
+                      <p className="progress-step-title">{step.copy}</p>
+                      <p className="progress-step-copy">{step.state}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
 
-            <div aria-live="polite" className="stack-sm">
-              <div className="result-line">
-                <span className="result-key">Status</span>
-                <span className="result-value">
-                  {result ? (result.ok ? "发送成功" : "发送失败") : "等待请求"}
-                </span>
+              <div className="result-summary" aria-live="polite" data-status={result?.ok ? "success" : result ? "error" : "idle"}>
+                <span>{result ? (result.ok ? "发送成功" : "发送失败") : "等待发送"}</span>
+                <strong>{result ? (result.ok ? result.emailId : result.errorCode) : latestStatusLabel}</strong>
+                <p>{result ? (result.ok ? `Run ID：${result.runId}` : result.message) : "发送后会在这里显示邮件 ID 和运行记录。"}</p>
               </div>
-              <div className="result-line">
-                <span className="result-key">Run ID</span>
-                <span className="result-value meta-text">{result?.runId ?? "未生成"}</span>
-              </div>
-              <div className="result-line">
-                <span className="result-key">Message</span>
-                <span className="result-value">
-                  {result
-                    ? result.ok
-                      ? `发送成功：${result.emailId}`
-                      : result.message
-                    : "调用独立后端接口后会在这里显示明确结果。"}
-                </span>
-              </div>
-              <div className="result-line">
-                <span className="result-key">Backend</span>
-                <span className="result-value meta-text">{latestStatusLabel}</span>
-              </div>
-            </div>
-          </div>
-        </section>
+            </section>
+          </section>
+        ) : (
+          <section className="glass-panel quiet-test-panel">
+            <details>
+              <summary>开发测试入口</summary>
+              <form className="recipient-form" onSubmit={handleSubmit}>
+                <label className="stack-sm" htmlFor="recipient-email">
+                  <span className="field-label">测试收件邮箱</span>
+                  <input
+                    id="recipient-email"
+                    className="text-input state-transition"
+                    type="email"
+                    value={recipientEmail}
+                    onChange={(event) => setRecipientEmail(event.target.value)}
+                    placeholder="name@example.com"
+                    autoComplete="email"
+                  />
+                </label>
+                <p className="helper-text" data-status={inlineError ? "error" : "idle"}>
+                  {inlineError || "未登录测试发送仍然保留，但首页主流程会优先引导用户注册邮箱。"}
+                </p>
+                <button type="submit" className="secondary-button state-transition" disabled={isPending(status)}>
+                  {isPending(status) ? "正在发送" : "发送测试晨报"}
+                </button>
+              </form>
+            </details>
+          </section>
+        )}
 
-        <section className="panel brief-preview stack-md">
-          <div className="stack-sm">
-            <p className="meta-text">Latest Preview</p>
-            <h2 className="section-title">晨报预览</h2>
+        <section className="glass-panel brief-preview stack-md" id="sample">
+          <div className="section-heading">
+            <span className="section-kicker">Outcome</span>
+            <h2 className="section-title">{result?.ok ? "最近一次晨报" : "优秀成果预览"}</h2>
             <p className="body-copy">{brief.openingSummary}</p>
-          </div>
-
-          <div className="status-message" data-status="warning">
-            将 `.env` 中 `USE_MOCK_SERVICES` 设为 `false` 后，会调用真实的智谱、DeepSeek 和 Resend 服务。
           </div>
 
           <div className="preview-grid">
