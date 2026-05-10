@@ -1,0 +1,88 @@
+# STYLE_DESIGN-2: 纸张编辑感 UI（简洁但有特点）
+
+本文件总结本轮前端改版的视觉系统与信息架构取舍，目标是「简洁、低决策成本」同时「有记忆点」。
+
+## 1. 视觉方向
+
+- 基调：暖纸张底色 + 深墨色正文。
+- 特色：酒红色（偏棕红）作为唯一强强调色，用于标题强调、分隔线、章戳/标记。
+- 质感：轻网格纸纹理背景（不喧宾夺主），玻璃面板（偏纸张半透明）形成层次。
+- 字体气质：大标题使用衬线（Display），正文使用无衬线（Sans），少量斜体/小写间距用于“编辑感”。
+
+对应实现文件：
+
+- `styles/design-tokens.css`：颜色 token、阴影、背景纸纹、玻璃面板基底。
+- `app/globals.css`：具体组件样式与布局（导航、hero、segmented、列表、详情、预览等）。
+
+## 2. 配色系统（Tokens）
+
+核心 token（语义）：
+
+- `--surface-page`：纸张底色（偏暖）
+- `--surface-panel`：面板纸张（半透明）
+- `--text-primary`：深墨色
+- `--text-secondary`：次级文本（温和褐灰）
+- `--color-tech`：酒红强调色（主 accent）
+
+约束：
+
+- 不做多彩主题，强调色只保留一个（酒红），其余颜色只用于语义状态（success/warning/error）且饱和度降低。
+- 背景网格线使用极低透明度，避免“花哨”。
+
+## 3. 信息架构（关键页面）
+
+### 首页（Onboarding）
+
+目标：降低决策成本。
+
+- 未登录：只提供两个强动作
+  - 「开始使用」（邮箱验证码入口）
+  - 「查看示例」（成果预览锚点）
+- 登录后：同页展开「偏好设置 / 发送今日晨报 / 成果预览」工作区。
+- 开发测试能力保留，但折叠在 `details` 里，避免首屏噪音。
+
+### 成果预览（Outcome Preview）
+
+目标：看起来像“作品”，不是“占位示例”。
+
+- 三栏结构不变，但加入编辑感的标记（短线、stamp）与卡片顶部强调线。
+- 标题字体更偏 editorial，提升质感。
+
+### 发送记录（History）
+
+目标：密集但清晰，像“档案馆”。
+
+- 增加页面 Intro（大标题 + 一句话用途解释 + backend 元信息卡片）。
+- 列表与详情统一为同一套卡片系统，并用顶部短线强化层级。
+- 修复 grid/stretch 导致列表区空白过大的布局问题：通过 `align-content/align-items` 限制拉伸行为。
+
+### 管理后台（Admin Console）
+
+目标：像“控制室”，不再是工程调试页。
+
+- 增加页面 Intro（Control Room 文案 + backend 元信息卡片）。
+- 卡片顶部短线统一，指标卡数字使用 display 字体提升气质。
+- 仍保持信息密度（overview / health / recent / failures / detail），但层级更稳。
+
+## 4. 组件语言（可复用）
+
+- 导航：`site-nav` + `brand-lockup` + `env-chip`
+- 玻璃面板：`glass-panel`（与 `.panel` 同样式基底）
+- 分段按钮：`segmented-grid` + `segment-button`（替代 `<select>`，更 user-friendly）
+- 卡片装饰：顶部短线（`::before`）+ 章戳（outcome stamp）
+- 列表行：`history-row`（hover/active 时只做轻阴影与边框强调）
+
+## 5. 交互与可用性规则
+
+- 锚点跳转：为 `#signup/#preferences/#send/#sample` 增加 `scroll-margin-top`，避免被 sticky nav 遮挡。
+- Hover 动效：只做轻微 `translateY(-1px)` + border/shadow 强化，避免浮夸。
+- 移动端：保持 hero 大标题存在，但缩放到不溢出；导航变为单列并允许横向滚动链接。
+
+## 6. 本轮改动涉及的核心文件
+
+- `components/BriefingConsole.tsx`
+- `components/HistoryConsole.tsx`
+- `components/AdminConsole.tsx`
+- `styles/design-tokens.css`
+- `app/globals.css`
+
