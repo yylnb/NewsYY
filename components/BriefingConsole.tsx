@@ -390,7 +390,9 @@ export function BriefingConsole({
         <section className="hero-section">
           <div className="hero-copy">
             <div className="hero-date">{dateLabel}</div>
-            <h1>每天早上，邮箱里只出现真正该看的重点</h1>
+            <h1>
+              每天早上，邮箱里只出现<em>真正该看</em>的重点
+            </h1>
             <p>
               科技、全球要闻和足球动态会被整理成一封轻量晨报。先留下邮箱，之后再用偏好把内容调成你想看的样子。
             </p>
@@ -668,11 +670,17 @@ export function BriefingConsole({
           </section>
         )}
 
-        <section className="glass-panel brief-preview stack-md" id="sample">
-          <div className="section-heading">
-            <span className="section-kicker">Outcome</span>
-            <h2 className="section-title">{result?.ok ? "最近一次晨报" : "优秀成果预览"}</h2>
-            <p className="body-copy">{brief.openingSummary}</p>
+        <section className="glass-panel brief-preview outcome-preview stack-md" id="sample">
+          <div className="outcome-header">
+            <div className="section-heading">
+              <span className="section-kicker">Outcome</span>
+              <h2 className="section-title">{result?.ok ? "最近一次晨报" : "优秀成果预览"}</h2>
+              <p className="body-copy">{brief.openingSummary}</p>
+            </div>
+            <div className="outcome-stamp">
+              <span>3</span>
+              <strong>columns</strong>
+            </div>
           </div>
 
           <div className="preview-grid">

@@ -127,6 +127,18 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         <span className="env-chip">{records.length} 条记录</span>
       </header>
 
+      <section className="page-intro">
+        <div className="section-heading">
+          <span className="section-kicker">Archive</span>
+          <h1>发送记录</h1>
+          <p>每一次生成、发送、失败和邮件正文都保留在这里，方便快速定位问题，也方便回看某天的内容质量。</p>
+        </div>
+        <div className="intro-meta-card">
+          <span>Backend</span>
+          <strong>{apiBaseUrl}</strong>
+        </div>
+      </section>
+
       <main className="history-grid">
         <section className="panel history-list-panel stack-md">
           <div className="stack-sm">

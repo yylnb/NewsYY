@@ -293,6 +293,18 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         <span className="env-chip">{adminToken ? "管理员已加载" : "等待令牌"}</span>
       </header>
 
+      <section className="page-intro">
+        <div className="section-heading">
+          <span className="section-kicker">Control Room</span>
+          <h1>管理后台</h1>
+          <p>用一个令牌查看系统健康、发送成功率、失败日志和手动重发入口。信息保持密集，但层级更清楚。</p>
+        </div>
+        <div className="intro-meta-card">
+          <span>Backend</span>
+          <strong>{apiBaseUrl}</strong>
+        </div>
+      </section>
+
       <main className="admin-grid">
         <section className="stack-lg">
           <div className="panel stack-md">

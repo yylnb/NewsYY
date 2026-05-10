@@ -5,26 +5,26 @@
   --font-sans: "IBM Plex Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
 
-  --color-ink-950: #101314;
-  --color-ink-800: #252b2d;
-  --color-ink-600: #556064;
-  --color-ink-400: #879197;
+  --color-ink-950: #17110d;
+  --color-ink-800: #332820;
+  --color-ink-600: #66584b;
+  --color-ink-400: #9b8e7c;
 
-  --color-paper-50: #f7f8f8;
-  --color-paper-100: #edf1f0;
-  --color-paper-200: #dce3e1;
+  --color-paper-50: #f4ead8;
+  --color-paper-100: #eadcc5;
+  --color-paper-200: #d8c5a8;
 
-  --color-mist-50: #f3f7f6;
-  --color-mist-100: #e3eae8;
-  --color-mist-200: #c9d5d2;
-  --color-mist-300: #aab9b5;
+  --color-mist-50: #f7f0e3;
+  --color-mist-100: #e6d8c0;
+  --color-mist-200: #cbb895;
+  --color-mist-300: #ad9672;
 
-  --color-tech: #2458d3;
-  --color-tech-soft: #e8eeff;
-  --color-world: #0f7a63;
-  --color-world-soft: #e1f4ef;
-  --color-football: #d04a38;
-  --color-football-soft: #fde9e4;
+  --color-tech: #7a1f2d;
+  --color-tech-soft: #f1dce0;
+  --color-world: #53623e;
+  --color-world-soft: #e5ead6;
+  --color-football: #a05a24;
+  --color-football-soft: #f0dfcb;
 
   --color-warning: #ad6b00;
   --color-warning-soft: #fff2d8;
@@ -33,14 +33,14 @@
   --color-success: #147a4f;
   --color-success-soft: #e6f5ee;
 
-  --surface-page: #f6f8f8;
-  --surface-panel: rgb(255 255 255 / 0.86);
-  --surface-muted: rgb(243 247 246 / 0.86);
+  --surface-page: #f4ead8;
+  --surface-panel: rgb(255 249 238 / 0.88);
+  --surface-muted: rgb(232 218 195 / 0.62);
   --text-primary: var(--color-ink-950);
   --text-secondary: var(--color-ink-600);
   --text-muted: var(--color-ink-400);
-  --border-subtle: var(--color-mist-100);
-  --border-strong: var(--color-mist-200);
+  --border-subtle: rgb(85 68 52 / 0.14);
+  --border-strong: rgb(85 68 52 / 0.28);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -58,8 +58,8 @@
   --radius-md: 0.5rem;
   --radius-pill: 999px;
 
-  --shadow-panel: 0 22px 70px rgb(16 19 20 / 0.10);
-  --shadow-focus: 0 0 0 3px rgb(23 95 214 / 0.22);
+  --shadow-panel: 0 26px 70px rgb(40 26 16 / 0.11);
+  --shadow-focus: 0 0 0 3px rgb(122 31 45 / 0.22);
 
   --duration-fast: 120ms;
   --duration-base: 180ms;
@@ -85,9 +85,11 @@ html {
 body {
   margin: 0;
   background:
-    linear-gradient(135deg, rgb(237 242 240 / 0.96), rgb(255 255 255 / 1) 34rem),
-    linear-gradient(180deg, rgb(246 248 248 / 1), rgb(232 239 236 / 0.68)),
+    linear-gradient(90deg, rgb(23 17 13 / 0.035) 1px, transparent 1px),
+    linear-gradient(180deg, rgb(23 17 13 / 0.028) 1px, transparent 1px),
+    linear-gradient(135deg, #f4ead8 0%, #f8f0e3 48%, #eadcc5 100%),
     var(--surface-page);
+  background-size: 28px 28px, 28px 28px, auto;
   color: var(--text-primary);
 }
 
@@ -131,8 +133,8 @@ a {
 .panel,
 .glass-panel {
   background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.90), rgb(255 255 255 / 0.74));
-  border: 1px solid rgb(255 255 255 / 0.72);
+    linear-gradient(180deg, rgb(255 249 238 / 0.88), rgb(246 235 216 / 0.74));
+  border: 1px solid rgb(85 68 52 / 0.15);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-panel);
 }
