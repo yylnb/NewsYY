@@ -76,13 +76,21 @@ export async function markSendFailed(result: SendBriefErrorResponse) {
   });
 }
 
-export async function listSendRecords(limit = 20): Promise<SendRecordSummary[]> {
+export async function listSendRecords(
+  limit = 20,
+  filters?: {
+    status?: string;
+  },
+): Promise<SendRecordSummary[]> {
   if (!hasDatabaseConnectionString()) {
     return [];
   }
 
   const prisma = getPrismaClient();
   const records = await prisma.sendRecord.findMany({
+    where: {
+      ...(filters?.status ? { status: filters.status } : {}),
+    },
     orderBy: {
       requestedAt: "desc",
     },

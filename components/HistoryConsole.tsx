@@ -127,6 +127,12 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           <span className="topbar-label">Backend API</span>
           <p className="topbar-value meta-text">{apiBaseUrl}</p>
         </div>
+        <div className="topbar-item">
+          <span className="topbar-label">Navigation</span>
+          <p className="topbar-value">
+            <a href="/">发送台</a> / <a href="/admin">管理后台</a>
+          </p>
+        </div>
       </header>
 
       <main className="history-grid">

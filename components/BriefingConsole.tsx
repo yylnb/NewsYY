@@ -392,6 +392,12 @@ export function BriefingConsole({
           </p>
         </div>
         <div className="topbar-item">
+          <span className="topbar-label">Admin</span>
+          <p className="topbar-value">
+            <a href="/admin">管理后台</a>
+          </p>
+        </div>
+        <div className="topbar-item">
           <span className="topbar-label">User</span>
           <p className="topbar-value">{user ? user.email : "未登录"}</p>
         </div>

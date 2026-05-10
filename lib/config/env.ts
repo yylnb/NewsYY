@@ -29,6 +29,7 @@ export function getHealthChecks() {
     database: envStatus.DATABASE_URL ? "configured" : "missing",
     authSecret: envStatus.AUTH_SECRET ? "configured" : "missing",
     mockMode: isMockModeEnabled() ? "enabled" : "disabled",
+    adminApiToken: isAdminApiTokenConfigured() ? "configured" : "missing",
   };
 }
 
@@ -78,6 +79,14 @@ export function getPublicApiBaseUrl() {
 
 export function getBackendPublicUrl() {
   return process.env.BACKEND_PUBLIC_URL?.trim() || getPublicApiBaseUrl();
+}
+
+export function getAdminApiToken() {
+  return process.env.ADMIN_API_TOKEN?.trim() ?? "";
+}
+
+export function isAdminApiTokenConfigured() {
+  return Boolean(getAdminApiToken());
 }
 
 export function getAuthSecret() {

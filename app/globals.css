@@ -305,12 +305,22 @@ body {
   gap: var(--space-6);
 }
 
+.admin-grid {
+  display: grid;
+  gap: var(--space-6);
+}
+
 .history-list-panel,
 .history-detail-panel {
   padding: var(--space-5);
 }
 
 .history-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.admin-list {
   display: grid;
   gap: var(--space-3);
 }
@@ -381,9 +391,41 @@ body {
   padding: var(--space-3);
 }
 
+.metrics-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.metric-card {
+  background: linear-gradient(180deg, var(--surface-panel), var(--surface-muted));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: var(--space-2);
+  min-height: 6.5rem;
+  padding: var(--space-4);
+}
+
+.metric-value {
+  color: var(--text-primary);
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.health-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}
+
 @media (min-width: 1024px) {
   .history-grid {
     grid-template-columns: minmax(20rem, 0.85fr) minmax(0, 1.35fr);
+  }
+
+  .admin-grid {
+    grid-template-columns: minmax(22rem, 0.9fr) minmax(0, 1.3fr);
   }
 }
 

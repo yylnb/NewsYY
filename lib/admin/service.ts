@@ -1,0 +1,300 @@
+import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
+import {
+  createSendRecord as createTrackedSendRecord,
+  getSendRecord,
+  hasDatabaseConnectionString,
+  listSendRecords,
+  markGenerationSucceeded,
+  markSendFailed,
+  markSendSucceeded,
+  markSendingStarted,
+} from "../brief/send-records.ts";
+import type { DailyBrief, SendBriefResponse, SendRecordSummary } from "../brief/types.ts";
+import { createRunId } from "../brief/send-daily-brief.ts";
+import { getHealthChecks, getAdminApiToken, getBackendPublicUrl } from "../config/env.ts";
+import { getPrismaClient } from "../db/prisma.ts";
+import { sendWithResend } from "../vendors/resend.ts";
+import type { AdminOverview } from "./types.ts";
+
+export class AdminError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode = 400,
+  ) {
+    super(message);
+  }
+}
+
+export function authenticateAdminRequest(authHeader: string | undefined) {
+  if (!hasDatabaseConnectionString()) {
+    throw new AdminError("后端进程未加载 DATABASE_URL，请重启后端服务。", 503);
+  }
+
+  const expectedToken = getAdminApiToken();
+
+  if (!expectedToken) {
+    throw new AdminError("后端未配置 ADMIN_API_TOKEN，暂时不能访问管理后台。", 503);
+  }
+
+  const token = readBearerToken(authHeader);
+
+  if (!token) {
+    throw new AdminError("缺少管理员访问令牌。", 401);
+  }
+
+  if (token !== expectedToken) {
+    throw new AdminError("管理员访问令牌无效。", 401);
+  }
+}
+
+export async function getAdminOverview(): Promise<AdminOverview> {
+  ensureDatabaseConfigured();
+  const prisma = getPrismaClient();
+  const now = new Date();
+  const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const last7d = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+  const [
+    totalUsers,
+    activeUsers,
+    pausedUsers,
+    totalSends,
+    sentSends,
+    failedSends,
+    pendingSends,
+    recent24hTotal,
+    recent24hSent,
+    recent24hFailed,
+    recent7dTotal,
+    recent7dSent,
+    recent7dFailed,
+    lastSentRecord,
+    lastFailedRecord,
+    recentFailedRecords,
+  ] = await Promise.all([
+    prisma.user.count(),
+    prisma.user.count({ where: { subscriptionStatus: "active" } }),
+    prisma.user.count({ where: { subscriptionStatus: "paused" } }),
+    prisma.sendRecord.count(),
+    prisma.sendRecord.count({ where: { status: "sent" } }),
+    prisma.sendRecord.count({ where: { status: "failed" } }),
+    prisma.sendRecord.count({ where: { status: "pending" } }),
+    prisma.sendRecord.count({ where: { requestedAt: { gte: last24h } } }),
+    prisma.sendRecord.count({ where: { status: "sent", requestedAt: { gte: last24h } } }),
+    prisma.sendRecord.count({ where: { status: "failed", requestedAt: { gte: last24h } } }),
+    prisma.sendRecord.count({ where: { requestedAt: { gte: last7d } } }),
+    prisma.sendRecord.count({ where: { status: "sent", requestedAt: { gte: last7d } } }),
+    prisma.sendRecord.count({ where: { status: "failed", requestedAt: { gte: last7d } } }),
+    prisma.sendRecord.findFirst({
+      where: { status: "sent" },
+      orderBy: { requestedAt: "desc" },
+      select: { requestedAt: true },
+    }),
+    prisma.sendRecord.findFirst({
+      where: { status: "failed" },
+      orderBy: { requestedAt: "desc" },
+      select: { requestedAt: true },
+    }),
+    prisma.sendRecord.findMany({
+      where: { status: "failed" },
+      orderBy: { requestedAt: "desc" },
+      take: 100,
+      select: {
+        errorCode: true,
+        requestedAt: true,
+      },
+    }),
+  ]);
+
+  const completedSends = sentSends + failedSends;
+  const successRate = completedSends === 0 ? 0 : Number(((sentSends / completedSends) * 100).toFixed(1));
+  const topFailureReasons = summarizeFailureReasons(recentFailedRecords);
+
+  return {
+    totalUsers,
+    activeUsers,
+    pausedUsers,
+    totalSends,
+    sentSends,
+    failedSends,
+    pendingSends,
+    successRate,
+    lastSentAt: lastSentRecord?.requestedAt.toISOString() ?? null,
+    lastFailedAt: lastFailedRecord?.requestedAt.toISOString() ?? null,
+    recent24h: {
+      total: recent24hTotal,
+      sent: recent24hSent,
+      failed: recent24hFailed,
+    },
+    recent7d: {
+      total: recent7dTotal,
+      sent: recent7dSent,
+      failed: recent7dFailed,
+    },
+    topFailureReasons,
+    healthChecks: getHealthChecks(),
+  };
+}
+
+export async function listAdminSendRecords(options?: {
+  limit?: number;
+  status?: string;
+}): Promise<SendRecordSummary[]> {
+  ensureDatabaseConfigured();
+  return listSendRecords(options?.limit ?? 20, {
+    status: options?.status,
+  });
+}
+
+export async function resendBriefFromRecord(originalRunId: string): Promise<SendBriefResponse> {
+  ensureDatabaseConfigured();
+  const prisma = getPrismaClient();
+  const record = await prisma.sendRecord.findUnique({
+    where: {
+      runId: originalRunId,
+    },
+    include: {
+      user: true,
+    },
+  });
+
+  if (!record) {
+    throw new AdminError("指定的发送记录不存在。", 404);
+  }
+
+  if (!isDailyBrief(record.briefJson)) {
+    throw new AdminError("这条记录没有可重发的晨报内容。", 409);
+  }
+
+  if (!process.env.RESEND_API_KEY?.trim()) {
+    throw new AdminError("缺少 RESEND_API_KEY，无法执行重发。", 503);
+  }
+
+  if (!process.env.EMAIL_FROM?.trim()) {
+    throw new AdminError("缺少 EMAIL_FROM，无法执行重发。", 503);
+  }
+
+  if (record.user && record.user.subscriptionStatus !== "active") {
+    throw new AdminError("该用户当前已暂停订阅，后台不会对其执行手动重发。", 409);
+  }
+
+  const rerunId = `admin_${createRunId()}`;
+
+  try {
+    await createTrackedSendRecord(rerunId, record.recipientEmail, record.userId ?? undefined);
+    await markGenerationSucceeded(rerunId, record.briefJson);
+
+    const html = await renderBriefEmailHtml(record.briefJson, {
+      unsubscribeUrl: record.user ? createUnsubscribeUrl(record.user.unsubscribeToken) : undefined,
+    });
+
+    await markSendingStarted(rerunId);
+
+    const emailResult = await sendWithResend({
+      from: process.env.EMAIL_FROM?.trim() ?? "",
+      to: record.recipientEmail,
+      subject: `今日晨报 ${record.briefJson.date}（后台重发）`,
+      html,
+      idempotencyKey: `admin-resend:${originalRunId}:${rerunId}`,
+    });
+
+    const result: SendBriefResponse = {
+      ok: true,
+      runId: rerunId,
+      emailId: emailResult.emailId,
+      status: "sent",
+      brief: record.briefJson,
+    };
+
+    await markSendSucceeded(result);
+    return result;
+  } catch (error) {
+    const result: SendBriefResponse = {
+      ok: false,
+      runId: rerunId,
+      status: "failed",
+      failedStep: "send",
+      errorCode: "RESEND_SEND_FAILED",
+      message: error instanceof Error ? `后台重发失败：${error.message}` : "后台重发失败：未知错误",
+    };
+
+    await markSendFailed(result);
+    return result;
+  }
+}
+
+export async function getAdminSendRecord(runId: string) {
+  ensureDatabaseConfigured();
+  return getSendRecord(runId);
+}
+
+function summarizeFailureReasons(
+  records: Array<{
+    errorCode: string | null;
+    requestedAt: Date;
+  }>,
+) {
+  const grouped = new Map<
+    string,
+    {
+      count: number;
+      lastOccurredAt: string | null;
+    }
+  >();
+
+  for (const record of records) {
+    const key = record.errorCode ?? "UNKNOWN_ERROR";
+    const existing = grouped.get(key);
+
+    if (existing) {
+      existing.count += 1;
+      if (!existing.lastOccurredAt || record.requestedAt.toISOString() > existing.lastOccurredAt) {
+        existing.lastOccurredAt = record.requestedAt.toISOString();
+      }
+      continue;
+    }
+
+    grouped.set(key, {
+      count: 1,
+      lastOccurredAt: record.requestedAt.toISOString(),
+    });
+  }
+
+  return Array.from(grouped.entries())
+    .map(([errorCode, value]) => ({
+      errorCode,
+      count: value.count,
+      lastOccurredAt: value.lastOccurredAt,
+    }))
+    .sort((left, right) => right.count - left.count)
+    .slice(0, 5);
+}
+
+function ensureDatabaseConfigured() {
+  if (!hasDatabaseConnectionString()) {
+    throw new AdminError("后端进程未加载 DATABASE_URL，请重启后端服务。", 503);
+  }
+}
+
+function readBearerToken(authHeader: string | undefined) {
+  if (!authHeader?.startsWith("Bearer ")) {
+    return "";
+  }
+
+  return authHeader.slice("Bearer ".length).trim();
+}
+
+function createUnsubscribeUrl(token: string) {
+  return `${getBackendPublicUrl().replace(/\/$/, "")}/api/unsubscribe?token=${encodeURIComponent(token)}`;
+}
+
+function isDailyBrief(value: unknown): value is DailyBrief {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      "date" in value &&
+      "title" in value &&
+      "sections" in value,
+  );
+}

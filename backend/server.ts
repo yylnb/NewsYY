@@ -1,6 +1,14 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { pathToFileURL } from "node:url";
 import {
+  AdminError,
+  authenticateAdminRequest,
+  getAdminOverview,
+  getAdminSendRecord,
+  listAdminSendRecords,
+  resendBriefFromRecord,
+} from "../lib/admin/service.ts";
+import {
   AuthError,
   authenticateSession,
   requestEmailLoginCode,
@@ -148,6 +156,66 @@ export function createBackendServer() {
         });
       }
 
+      if (requestUrl.pathname.startsWith("/api/admin/")) {
+        authenticateAdminRequest(readHeader(request, "authorization"));
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/admin/overview") {
+          const overview = await getAdminOverview();
+          return sendJson(response, 200, {
+            ok: true,
+            overview,
+          });
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/admin/send-records") {
+          const limit = Number(requestUrl.searchParams.get("limit") ?? "20");
+          const status = requestUrl.searchParams.get("status") ?? undefined;
+          const records = await listAdminSendRecords({
+            limit: Number.isFinite(limit) ? limit : 20,
+            status,
+          });
+          return sendJson(response, 200, {
+            ok: true,
+            records,
+          });
+        }
+
+        if (request.method === "GET" && requestUrl.pathname.startsWith("/api/admin/send-records/")) {
+          const runId = decodeURIComponent(requestUrl.pathname.replace("/api/admin/send-records/", ""));
+          const record = await getAdminSendRecord(runId);
+
+          if (!record) {
+            return sendJson(response, 404, {
+              ok: false,
+              message: "发送记录不存在",
+            });
+          }
+
+          return sendJson(response, 200, {
+            ok: true,
+            record,
+          });
+        }
+
+        if (request.method === "POST" && requestUrl.pathname === "/api/admin/resend") {
+          const body = (await readJsonBody(request)) as { runId?: string } | null;
+
+          if (!body?.runId?.trim()) {
+            return sendJson(response, 400, {
+              ok: false,
+              message: "缺少要重发的 runId",
+            });
+          }
+
+          const result = await resendBriefFromRecord(body.runId.trim());
+          return sendJson(response, result.ok ? 200 : 400, {
+            ok: true,
+            originalRunId: body.runId.trim(),
+            result,
+          });
+        }
+      }
+
       if (request.method === "POST" && requestUrl.pathname === "/api/send-brief") {
         const body = (await readJsonBody(request)) as { recipientEmail?: string } | null;
         const authHeader = readHeader(request, "authorization");
@@ -184,6 +252,13 @@ export function createBackendServer() {
       });
     } catch (error) {
       if (error instanceof AuthError) {
+        return sendJson(response, error.statusCode, {
+          ok: false,
+          message: error.message,
+        });
+      }
+
+      if (error instanceof AdminError) {
         return sendJson(response, error.statusCode, {
           ok: false,
           message: error.message,
