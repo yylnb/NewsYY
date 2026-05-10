@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>NewsYY Homepage Mock A</title>
+    <style>
+      :root{
+        --bg0:#fbfaf5;
+        --bg1:#f6f8f7;
+        --panel:#ffffff;
+        --ink:#151515;
+        --muted:#5b5b55;
+        --faint:#88887f;
+        --line:#e6ebe9;
+        --line2:#cbd5d1;
+        --accent:#175fd6;
+        --accent2:#0b4cc4;
+        --accentSoft:#e8f0ff;
+        --ok:#147a4f;
+        --okSoft:#e6f5ee;
+        --warn:#ad6b00;
+        --warnSoft:#fff2d8;
+        --rad12:12px;
+        --rad18:18px;
+        --shadow:0 18px 50px rgba(21,21,21,.08);
+      }
+      *{box-sizing:border-box}
+      html,body{height:100%}
+      body{
+        margin:0;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+        color:var(--ink);
+        background:
+          radial-gradient(1200px 600px at 16% -10%, rgba(23,95,214,.12), transparent 60%),
+          radial-gradient(900px 500px at 90% 10%, rgba(20,122,79,.10), transparent 55%),
+          linear-gradient(180deg, rgba(246,248,247,.95), rgba(251,250,245,1) 24rem),
+          var(--bg0);
+      }
+      a{color:var(--accent); text-underline-offset:.2em; text-decoration-thickness:1px}
+      .wrap{width:min(1120px, calc(100% - 40px)); margin:0 auto; padding:28px 0 56px}
+      header{
+        display:flex; align-items:center; justify-content:space-between;
+        gap:16px;
+        padding:14px 16px;
+        border:1px solid var(--line);
+        border-radius:999px;
+        background:rgba(255,255,255,.78);
+        backdrop-filter: blur(10px);
+        box-shadow:0 10px 26px rgba(21,21,21,.05);
+      }
+      .brand{display:flex; align-items:center; gap:12px; min-width:0}
+      .mark{
+        width:34px; height:34px; border-radius:12px;
+        background:
+          radial-gradient(14px 14px at 30% 30%, rgba(255,255,255,.9), rgba(255,255,255,0) 70%),
+          linear-gradient(135deg, var(--accent), #2f7cf1);
+        box-shadow:0 10px 18px rgba(23,95,214,.18);
+      }
+      .brand b{font-size:14px; letter-spacing:.2px}
+      .brand span{display:block; font-size:12px; color:var(--muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+      nav{display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end}
+      .navlink{
+        font-size:13px; color:var(--muted); text-decoration:none;
+        padding:8px 10px; border-radius:999px;
+      }
+      .navlink:hover{background:rgba(23,95,214,.08); color:var(--accent2)}
+      .ghost{
+        border:1px solid var(--line2); background:transparent; color:var(--ink);
+        padding:9px 12px; border-radius:999px; font-weight:650; font-size:13px;
+      }
+      .primary{
+        border:1px solid var(--accent2); background:var(--accent2); color:white;
+        padding:9px 14px; border-radius:999px; font-weight:750; font-size:13px;
+        box-shadow:0 12px 24px rgba(11,76,196,.22);
+      }
+      .hero{
+        margin-top:22px;
+        display:grid;
+        grid-template-columns: 1.12fr .88fr;
+        gap:18px;
+        align-items:stretch;
+      }
+      .card{
+        background:rgba(255,255,255,.92);
+        border:1px solid var(--line);
+        border-radius:var(--rad18);
+        box-shadow:var(--shadow);
+        overflow:hidden;
+      }
+      .heroLeft{padding:26px 26px 22px}
+      .kicker{
+        display:inline-flex; align-items:center; gap:8px;
+        padding:6px 10px;
+        border-radius:999px;
+        background:var(--accentSoft);
+        border:1px solid rgba(23,95,214,.18);
+        color:var(--accent2);
+        font-weight:700;
+        font-size:12px;
+      }
+      .dot{width:8px;height:8px;border-radius:99px;background:var(--accent2); box-shadow:0 0 0 4px rgba(11,76,196,.12)}
+      h1{margin:14px 0 10px; font-size:44px; line-height:1.05; letter-spacing:-.5px}
+      .sub{
+        margin:0;
+        color:var(--muted);
+        font-size:16px;
+        line-height:1.7;
+        max-width:52ch;
+      }
+      .signup{
+        margin-top:18px;
+        display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+        padding:12px;
+        border-radius:16px;
+        border:1px solid var(--line2);
+        background:linear-gradient(180deg, rgba(255,255,255,.96), rgba(246,248,247,.8));
+      }
+      .input{
+        flex:1 1 240px;
+        height:44px;
+        border-radius:12px;
+        border:1px solid var(--line2);
+        padding:0 14px;
+        font-size:14px;
+        outline:none;
+        background:white;
+      }
+      .input:focus{border-color: rgba(11,76,196,.5); box-shadow:0 0 0 4px rgba(11,76,196,.14)}
+      .cta{
+        height:44px;
+        border-radius:12px;
+        border:1px solid var(--accent2);
+        background:var(--accent2);
+        color:white;
+        padding:0 16px;
+        font-weight:800;
+        letter-spacing:.1px;
+      }
+      .hint{
+        margin:10px 0 0;
+        color:var(--faint);
+        font-size:12.5px;
+        line-height:1.6;
+      }
+      .proofRow{
+        display:flex; gap:10px; flex-wrap:wrap;
+        margin-top:16px;
+      }
+      .pill{
+        display:flex; align-items:center; gap:8px;
+        padding:9px 10px;
+        border-radius:999px;
+        background:rgba(255,255,255,.85);
+        border:1px solid var(--line);
+        color:var(--muted);
+        font-size:12.5px;
+      }
+      .pill b{color:var(--ink)}
+      .heroRight{padding:18px}
+      .panelTitle{margin:0; font-size:13px; color:var(--muted); font-weight:750}
+      .mini{
+        margin-top:12px;
+        border:1px solid var(--line);
+        border-radius:16px;
+        background:linear-gradient(180deg, rgba(255,255,255,.95), rgba(246,248,247,.88));
+        padding:14px;
+      }
+      .steps{margin:10px 0 0; padding:0; list-style:none; display:grid; gap:10px}
+      .step{
+        display:grid;
+        grid-template-columns: 28px 1fr;
+        gap:10px;
+        align-items:flex-start;
+      }
+      .n{
+        width:28px; height:28px; border-radius:10px;
+        display:flex; align-items:center; justify-content:center;
+        font-weight:900; font-size:12px;
+        color:var(--accent2);
+        background:var(--accentSoft);
+        border:1px solid rgba(23,95,214,.18);
+      }
+      .step b{display:block; font-size:13px}
+      .step span{display:block; margin-top:3px; color:var(--muted); font-size:12.5px; line-height:1.55}
+      .showcase{
+        margin-top:16px;
+        border-radius:16px;
+        border:1px solid rgba(20,122,79,.25);
+        background:linear-gradient(180deg, rgba(230,245,238,.95), rgba(255,255,255,.85));
+        padding:14px;
+      }
+      .showcase b{display:block; font-size:13px}
+      .showcase span{display:block; margin-top:4px; color:rgba(21,21,21,.72); font-size:12.5px; line-height:1.55}
+      .grid2{
+        margin-top:18px;
+        display:grid;
+        grid-template-columns: 1fr 1fr;
+        gap:18px;
+      }
+      .section{padding:18px 20px}
+      .section h2{margin:0; font-size:20px; letter-spacing:-.2px}
+      .section p{margin:8px 0 0; color:var(--muted); font-size:14px; line-height:1.75}
+      .cards{
+        margin-top:14px;
+        display:grid;
+        grid-template-columns: 1fr;
+        gap:12px;
+      }
+      .item{
+        border:1px solid var(--line);
+        border-radius:14px;
+        padding:12px 12px 12px 12px;
+        background:rgba(255,255,255,.92);
+        display:grid;
+        gap:6px;
+      }
+      .item .top{display:flex; align-items:center; justify-content:space-between; gap:10px}
+      .tag{
+        font-size:11px;
+        padding:6px 10px;
+        border-radius:999px;
+        border:1px solid var(--line);
+        background:rgba(246,248,247,.9);
+        color:var(--muted);
+        font-weight:750;
+      }
+      .item b{font-size:14px}
+      .item span{color:var(--muted); font-size:13px; line-height:1.55}
+      .item a{font-size:13px}
+      footer{
+        margin-top:18px;
+        padding:18px 18px;
+        border:1px solid var(--line);
+        border-radius:var(--rad18);
+        background:rgba(255,255,255,.7);
+        color:var(--muted);
+        display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;
+      }
+      .fine{font-size:12.5px; line-height:1.6; max-width:70ch}
+      .links{display:flex; gap:12px; flex-wrap:wrap}
+      .links a{color:var(--muted); text-decoration:none}
+      .links a:hover{color:var(--accent2)}
+      @media (max-width: 940px){
+        .hero{grid-template-columns:1fr}
+        h1{font-size:40px}
+        .grid2{grid-template-columns:1fr}
+      }
+      @media (max-width: 520px){
+        header{border-radius:18px}
+        h1{font-size:34px}
+        .wrap{width:min(1120px, calc(100% - 28px))}
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div class="brand">
+          <div class="mark" aria-hidden="true"></div>
+          <div style="min-width:0">
+            <b>NewsYY</b>
+            <span>每天一封更懂你的晨报</span>
+          </div>
+        </div>
+        <nav>
+          <a class="navlink" href="#">成果示例</a>
+          <a class="navlink" href="#">常见问题</a>
+          <a class="navlink" href="#">历史记录</a>
+          <button class="ghost" type="button">登录</button>
+          <button class="primary" type="button">开始订阅</button>
+        </nav>
+      </header>
+
+      <section class="hero">
+        <div class="card heroLeft">
+          <div class="kicker"><span class="dot"></span>3 分钟完成注册，明早开始收</div>
+          <h1>把信息噪声压缩成一封<br/>“刚好够用”的晨报</h1>
+          <p class="sub">
+            你只需要留下邮箱。随后我们会引导你选择偏好，晨报会按你的取向聚焦科技、全球与足球，带上来源链接。
+          </p>
+
+          <div class="signup" role="group" aria-label="email signup">
+            <input class="input" type="email" placeholder="输入你的邮箱，例如 name@example.com" />
+            <button class="cta" type="button">获取验证码</button>
+            <button class="ghost" type="button">先看看示例</button>
+          </div>
+          <p class="hint">不需要密码。测试/开发环境可返回调试验证码。随时可暂停订阅与退订。</p>
+
+          <div class="proofRow">
+            <div class="pill"><b>可控</b>按主题与风格生成</div>
+            <div class="pill"><b>可追踪</b>历史记录与失败定位</div>
+            <div class="pill"><b>可运营</b>后台重发与健康检查</div>
+          </div>
+        </div>
+
+        <aside class="card heroRight">
+          <div class="mini">
+            <div class="panelTitle">首次体验：三步到达</div>
+            <ol class="steps">
+              <li class="step"><div class="n">1</div><div><b>注册邮箱</b><span>验证码登录，不记密码，1 分钟完成。</span></div></li>
+              <li class="step"><div class="n">2</div><div><b>选择偏好</b><span>均衡 / 科技优先 / 全球优先 / 足球优先，支持关键词。</span></div></li>
+              <li class="step"><div class="n">3</div><div><b>收到晨报</b><span>每条新闻包含摘要、为什么重要与来源链接。</span></div></li>
+            </ol>
+          </div>
+
+          <div class="showcase">
+            <b>优秀成果（示例）</b>
+            <span>
+              今日重点：AI 芯片与宏观政策共振，英超争冠进入关键阶段。<br/>
+              科技 4 条 / 全球 3 条 / 足球 3 条，均附可靠来源。
+            </span>
+          </div>
+        </aside>
+      </section>
+
+      <section class="grid2">
+        <div class="card section">
+          <h2>偏好编辑要“省心”</h2>
+          <p>不让你写复杂提示词。关键词只用于排序与写作阶段，避免外部搜索风控拦截。</p>
+          <div class="cards">
+            <div class="item">
+              <div class="top"><b>主题取向</b><span class="tag">balanced / focus</span></div>
+              <span>一键选择覆盖策略，保持结构稳定。</span>
+            </div>
+            <div class="item">
+              <div class="top"><b>内容风格</b><span class="tag">brief / deep</span></div>
+              <span>同一数据源不同表达方式，适配通勤或深读。</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card section">
+          <h2>展示成果要“可信”</h2>
+          <p>给你看真实结构：标题、摘要、重要性、来源链接，以及当天一句重点总结。</p>
+          <div class="cards">
+            <div class="item">
+              <div class="top"><b>科技：模型与产品</b><span class="tag">source-linked</span></div>
+              <span>每条都有来源站点与时间，便于回看与核对。</span>
+              <a href="#">查看一份示例晨报</a>
+            </div>
+            <div class="item">
+              <div class="top"><b>发送记录与后台</b><span class="tag">ops-ready</span></div>
+              <span>失败原因聚合、记录详情与手动重发，方便运营排障。</span>
+              <a href="#">了解后台能力</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <div class="fine">
+          <b>NewsYY</b> 是一封可配置的 AI 晨报：先跑通“注册-偏好-发送-记录-后台”闭环，再逐步迭代内容质量。
+        </div>
+        <div class="links">
+          <a href="#">隐私</a>
+          <a href="#">退订</a>
+          <a href="#">API 健康</a>
+          <a href="#">联系</a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
+

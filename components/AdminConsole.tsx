@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { BriefPreview } from "@/components/BriefPreview";
 import type {
   AdminOverview,
   AdminOverviewResponse,
@@ -115,7 +116,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       }
     }
 
-    loadDashboard();
+    void loadDashboard();
 
     return () => {
       cancelled = true;
@@ -160,7 +161,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       }
     }
 
-    loadDetail();
+    void loadDetail();
 
     return () => {
       cancelled = true;
@@ -228,7 +229,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       setResendMessage(`后台重发成功，新 runId：${payload.result.runId}，邮件 ID：${payload.result.emailId}`);
       setSelectedRunId(payload.result.runId);
       window.localStorage.setItem("newsyy.adminToken", adminToken);
-      refreshDashboard(adminToken);
+      void refreshDashboard(adminToken);
     } catch (error) {
       setResendStatus("failed");
       setResendMessage(error instanceof Error ? error.message : "后台重发失败");
@@ -279,45 +280,56 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   }
 
   return (
-    <div className="app-shell app-frame">
-      <header className="panel topbar history-topbar">
-        <div className="topbar-item">
-          <span className="topbar-label">Version</span>
-          <p className="topbar-value">第六版管理后台</p>
+    <div className="page-shell">
+      <header className="site-header glass-card">
+        <div className="brand-lockup">
+          <div className="brand-mark" aria-hidden="true" />
+          <div>
+            <p className="brand-name">Admin Console</p>
+            <p className="brand-copy">运营指标、失败日志与后台重发</p>
+          </div>
         </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Backend API</span>
-          <p className="topbar-value meta-text">{apiBaseUrl}</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Navigation</span>
-          <p className="topbar-value">
-            <a href="/">发送台</a> / <a href="/history">历史记录</a>
-          </p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Admin Token</span>
-          <p className="topbar-value">{adminToken ? "已加载" : "未配置"}</p>
-        </div>
+
+        <nav className="site-nav">
+          <a href="/">首页</a>
+          <a href="/briefing">发送工作台</a>
+          <a href="/preferences">偏好设置</a>
+          <a href="/history">发送记录</a>
+        </nav>
       </header>
 
-      <main className="admin-grid">
+      <main className="admin-layout">
         <section className="stack-lg">
-          <div className="panel stack-md">
-            <div className="stack-sm">
-              <p className="meta-text">Access Control</p>
-              <h1 className="section-title">后台入口</h1>
-              <p className="body-copy">
-                使用 `.env` 里的 `ADMIN_API_TOKEN` 访问管理后台，查看运营指标、失败日志并手动重发历史晨报。
-              </p>
+          <div className="glass-card section-card stack-md">
+            <div className="split-heading">
+              <div>
+                <p className="eyebrow">Access Control</p>
+                <h1 className="page-title">后台入口</h1>
+              </div>
+              <span className="micro-copy">{adminToken ? "token loaded" : "token required"}</span>
+            </div>
+
+            <p className="body-copy">
+              使用 `.env` 里的 `ADMIN_API_TOKEN` 访问管理后台，查看运营指标、失败日志并手动重发历史晨报。
+            </p>
+
+            <div className="meta-board">
+              <div className="meta-board__item">
+                <span className="field-label">Backend API</span>
+                <strong className="meta-inline">{apiBaseUrl}</strong>
+              </div>
+              <div className="meta-board__item">
+                <span className="field-label">当前状态</span>
+                <strong>{adminToken ? "管理员令牌已加载" : "等待输入管理员令牌"}</strong>
+              </div>
             </div>
 
             <form className="stack-sm" onSubmit={saveAdminToken}>
-              <label className="stack-sm" htmlFor="admin-token">
+              <label className="field-stack" htmlFor="admin-token">
                 <span className="field-label">管理员令牌</span>
                 <input
                   id="admin-token"
-                  className="text-input state-transition"
+                  className="field-input"
                   type="password"
                   value={draftToken}
                   onChange={(event) => setDraftToken(event.target.value)}
@@ -325,15 +337,17 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                   autoComplete="off"
                 />
               </label>
-              <div className="button-row">
-                <button className="primary-button state-transition" type="submit">
+
+              <div className="action-row">
+                <button className="button button--primary" type="submit">
                   加载后台
                 </button>
-                <button className="secondary-button state-transition" type="button" onClick={clearAdminToken}>
+                <button className="button button--ghost" type="button" onClick={clearAdminToken}>
                   清除令牌
                 </button>
               </div>
-              <p className="helper-text" data-status={pageStatus === "failed" ? "error" : "idle"}>
+
+              <p className="helper-copy" data-status={pageStatus === "failed" ? "error" : "idle"}>
                 {pageStatus === "loading" ? "正在加载..." : pageMessage}
               </p>
             </form>
@@ -341,13 +355,16 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
           {overview ? (
             <>
-              <section className="panel stack-md">
-                <div className="stack-sm">
-                  <p className="meta-text">Overview</p>
-                  <h2 className="section-title">运营概览</h2>
+              <section className="glass-card section-card stack-md">
+                <div className="split-heading">
+                  <div>
+                    <p className="eyebrow">Overview</p>
+                    <h2 className="page-title page-title--compact">运营概览</h2>
+                  </div>
+                  <span className="micro-copy">users: {overview.totalUsers}</span>
                 </div>
 
-                <div className="metrics-grid">
+                <div className="metric-grid">
                   <MetricCard label="总用户数" value={String(overview.totalUsers)} />
                   <MetricCard label="活跃订阅" value={String(overview.activeUsers)} />
                   <MetricCard label="暂停订阅" value={String(overview.pausedUsers)} />
@@ -366,17 +383,20 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 </div>
               </section>
 
-              <section className="panel stack-md">
-                <div className="stack-sm">
-                  <p className="meta-text">Health</p>
-                  <h2 className="section-title">环境健康检查</h2>
+              <section className="glass-card section-card stack-md">
+                <div className="split-heading">
+                  <div>
+                    <p className="eyebrow">Health</p>
+                    <h2 className="page-title page-title--compact">环境健康检查</h2>
+                  </div>
+                  <span className="micro-copy">runtime</span>
                 </div>
 
                 <div className="health-grid">
                   {Object.entries(overview.healthChecks).map(([key, value]) => (
-                    <div key={key} className="detail-item">
-                      <span className="result-key">{key}</span>
-                      <span className="status-pill" data-status={mapHealthStatus(value)}>
+                    <div key={key} className="detail-card">
+                      <span className="field-label">{key}</span>
+                      <span className="status-chip" data-status={mapHealthStatus(value)}>
                         {value}
                       </span>
                     </div>
@@ -384,100 +404,108 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 </div>
               </section>
 
-              <section className="panel stack-md">
-                <div className="stack-sm">
-                  <p className="meta-text">Failure Patterns</p>
-                  <h2 className="section-title">高频失败原因</h2>
+              <section className="glass-card section-card stack-md">
+                <div className="split-heading">
+                  <div>
+                    <p className="eyebrow">Failure Patterns</p>
+                    <h2 className="page-title page-title--compact">高频失败原因</h2>
+                  </div>
+                  <span className="micro-copy">aggregated</span>
                 </div>
 
-                <div className="admin-list">
+                <div className="record-list record-list--compact">
                   {overview.topFailureReasons.length ? (
                     overview.topFailureReasons.map((item) => (
-                      <div key={item.errorCode} className="history-row" data-active="false">
-                        <span className="status-pill" data-status="failed">
-                          {item.count} 次
-                        </span>
-                        <span>
-                          <strong>{item.errorCode}</strong>
-                          <span className="meta-text">{formatDateTime(item.lastOccurredAt)}</span>
-                        </span>
+                      <div key={item.errorCode} className="record-card record-card--static">
+                        <div className="record-card__top">
+                          <span className="status-chip" data-status="failed">
+                            {item.count} 次
+                          </span>
+                          <span className="micro-copy">{formatDateTime(item.lastOccurredAt)}</span>
+                        </div>
+                        <strong>{item.errorCode}</strong>
                       </div>
                     ))
                   ) : (
-                    <div className="status-message" data-status="success">
-                      最近没有失败记录。
-                    </div>
+                    <div className="notice-banner notice-banner--success">最近没有失败记录。</div>
                   )}
                 </div>
               </section>
             </>
           ) : null}
 
-          <section className="panel stack-md">
-            <div className="stack-sm">
-              <p className="meta-text">Recent Runs</p>
-              <h2 className="section-title">最近发送记录</h2>
+          <section className="glass-card section-card stack-md">
+            <div className="split-heading">
+              <div>
+                <p className="eyebrow">Recent Runs</p>
+                <h2 className="page-title page-title--compact">最近发送记录</h2>
+              </div>
+              <span className="micro-copy">{recentRecords.length}</span>
             </div>
 
-            <div className="admin-list">
+            <div className="record-list">
               {recentRecords.map((record) => (
                 <button
                   key={record.runId}
                   type="button"
-                  className="history-row state-transition"
+                  className="record-card"
                   data-active={record.runId === selectedSummary?.runId}
                   onClick={() => setSelectedRunId(record.runId)}
                 >
-                  <span className="status-pill" data-status={record.status}>
-                    {record.status}
-                  </span>
-                  <span>
-                    <strong>{record.recipientEmail}</strong>
-                    <span className="meta-text">{formatDateTime(record.requestedAt)}</span>
-                  </span>
+                  <div className="record-card__top">
+                    <span className="status-chip" data-status={record.status}>
+                      {record.status}
+                    </span>
+                    <span className="micro-copy">{formatDateTime(record.requestedAt)}</span>
+                  </div>
+                  <strong>{record.recipientEmail}</strong>
                 </button>
               ))}
             </div>
           </section>
 
-          <section className="panel stack-md">
-            <div className="stack-sm">
-              <p className="meta-text">Failure Log</p>
-              <h2 className="section-title">失败日志</h2>
+          <section className="glass-card section-card stack-md">
+            <div className="split-heading">
+              <div>
+                <p className="eyebrow">Failure Log</p>
+                <h2 className="page-title page-title--compact">失败日志</h2>
+              </div>
+              <span className="micro-copy">{failedRecords.length}</span>
             </div>
 
-            <div className="admin-list">
+            <div className="record-list">
               {failedRecords.length ? (
                 failedRecords.map((record) => (
                   <button
                     key={record.runId}
                     type="button"
-                    className="history-row state-transition"
+                    className="record-card"
                     data-active={record.runId === selectedSummary?.runId}
                     onClick={() => setSelectedRunId(record.runId)}
                   >
-                    <span className="status-pill" data-status="failed">
-                      {record.errorCode ?? "FAILED"}
-                    </span>
-                    <span>
-                      <strong>{record.recipientEmail}</strong>
-                      <span className="meta-text">{record.errorMessage ?? "无错误说明"}</span>
-                    </span>
+                    <div className="record-card__top">
+                      <span className="status-chip" data-status="failed">
+                        {record.errorCode ?? "FAILED"}
+                      </span>
+                    </div>
+                    <strong>{record.recipientEmail}</strong>
+                    <p className="record-card__meta">{record.errorMessage ?? "无错误说明"}</p>
                   </button>
                 ))
               ) : (
-                <div className="status-message" data-status="success">
-                  目前没有失败日志。
-                </div>
+                <div className="notice-banner notice-banner--success">目前没有失败日志。</div>
               )}
             </div>
           </section>
         </section>
 
-        <section className="panel stack-md">
-          <div className="stack-sm">
-            <p className="meta-text">Record Detail</p>
-            <h2 className="section-title">记录详情与手动重发</h2>
+        <section className="glass-card section-card stack-md">
+          <div className="split-heading">
+            <div>
+              <p className="eyebrow">Record Detail</p>
+              <h2 className="page-title page-title--compact">记录详情与手动重发</h2>
+            </div>
+            <span className="micro-copy">{selectedSummary?.runId ?? "未选择"}</span>
           </div>
 
           {selectedSummary ? (
@@ -494,14 +522,14 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
               </div>
 
               {selectedSummary.errorMessage ? (
-                <div className="status-message" data-status="error">
+                <div className="notice-banner notice-banner--danger">
                   {selectedSummary.errorCode ?? "UNKNOWN_ERROR"}：{selectedSummary.errorMessage}
                 </div>
               ) : null}
 
-              <div className="button-row">
+              <div className="action-row">
                 <button
-                  className="primary-button state-transition"
+                  className="button button--primary"
                   type="button"
                   onClick={handleResend}
                   disabled={resendStatus === "loading" || detailStatus === "loading"}
@@ -511,56 +539,21 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
               </div>
 
               {resendMessage ? (
-                <p className="helper-text" data-status={resendStatus === "failed" ? "error" : "idle"}>
+                <p className="helper-copy" data-status={resendStatus === "failed" ? "error" : "idle"}>
                   {resendMessage}
                 </p>
               ) : null}
 
               {selectedRecord?.brief ? (
-                <article className="stack-md">
-                  <div className="stack-sm">
-                    <h3 className="section-title">{selectedRecord.brief.title}</h3>
-                    <p className="body-copy">{selectedRecord.brief.openingSummary}</p>
-                  </div>
-
-                  <div className="preview-grid">
-                    {selectedRecord.brief.sections.map((section) => (
-                      <section key={section.key} className="preview-column stack-md">
-                        <span className="category-label" data-category={section.key}>
-                          {section.title}
-                        </span>
-                        <ol className="preview-list">
-                          {section.items.map((item) => (
-                            <li key={`${section.key}-${item.title}`} className="stack-sm">
-                              <div>
-                                <p className="preview-item-title">{item.title}</p>
-                                <p className="preview-item-summary">{item.summary}</p>
-                                <p className="helper-text">{item.whyItMatters}</p>
-                              </div>
-                              <a href={item.sourceUrl} target="_blank" rel="noreferrer">
-                                {item.sourceName ?? "查看来源"}
-                              </a>
-                            </li>
-                          ))}
-                        </ol>
-                      </section>
-                    ))}
-                  </div>
-
-                  <div className="status-message" data-status="success">
-                    今日重点：{selectedRecord.brief.finalTakeaway}
-                  </div>
-                </article>
+                <BriefPreview brief={selectedRecord.brief} title={selectedRecord.brief.title} />
               ) : (
-                <div className="status-message" data-status={detailStatus === "failed" ? "error" : "warning"}>
+                <div className="notice-banner" data-status={detailStatus === "failed" ? "error" : "warning"}>
                   {detailStatus === "failed" ? "记录详情加载失败。" : "这条记录没有可预览的晨报正文。"}
                 </div>
               )}
             </div>
           ) : (
-            <div className="status-message" data-status="warning">
-              先加载后台数据，再选择一条发送记录。
-            </div>
+            <div className="notice-banner notice-banner--warning">先加载后台数据，再选择一条发送记录。</div>
           )}
         </section>
       </main>
@@ -571,17 +564,17 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 function MetricCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="metric-card">
-      <span className="topbar-label">{label}</span>
-      <strong className="metric-value">{value}</strong>
+      <span className="field-label">{label}</span>
+      <strong>{value}</strong>
     </div>
   );
 }
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="detail-item">
-      <span className="result-key">{label}</span>
-      <span className="result-value">{value}</span>
+    <div className="detail-card">
+      <span className="field-label">{label}</span>
+      <span>{value}</span>
     </div>
   );
 }

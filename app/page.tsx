@@ -1,4 +1,4 @@
-import { BriefingConsole } from "@/components/BriefingConsole";
+import { HomeExperience } from "@/components/HomeExperience";
 import {
   getAppEnvironmentLabel,
   getDefaultRecipientEmail,
@@ -15,7 +15,7 @@ export default function HomePage() {
   }).format(new Date());
 
   return (
-    <BriefingConsole
+    <HomeExperience
       apiBaseUrl={getPublicApiBaseUrl()}
       defaultRecipientEmail={getDefaultRecipientEmail()}
       environmentLabel={getAppEnvironmentLabel()}

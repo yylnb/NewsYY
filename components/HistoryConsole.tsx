@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { BriefPreview } from "@/components/BriefPreview";
 import type { SendRecordDetail, SendRecordSummary } from "@/lib/brief/types";
 
 type RecordsResponse =
@@ -68,7 +69,7 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       }
     }
 
-    loadRecords();
+    void loadRecords();
 
     return () => {
       cancelled = true;
@@ -105,7 +106,7 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       }
     }
 
-    loadRecordDetail();
+    void loadRecordDetail();
 
     return () => {
       cancelled = true;
@@ -113,68 +114,81 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   }, [apiBaseUrl, selectedSummary]);
 
   return (
-    <div className="app-shell app-frame">
-      <header className="panel topbar history-topbar">
-        <div className="topbar-item">
-          <span className="topbar-label">Version</span>
-          <p className="topbar-value">第二版发送记录</p>
+    <div className="page-shell">
+      <header className="site-header glass-card">
+        <div className="brand-lockup">
+          <div className="brand-mark" aria-hidden="true" />
+          <div>
+            <p className="brand-name">History</p>
+            <p className="brand-copy">按 runId 追踪每一次发送的完整链路</p>
+          </div>
         </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Records</span>
-          <p className="topbar-value">{records.length}</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Backend API</span>
-          <p className="topbar-value meta-text">{apiBaseUrl}</p>
-        </div>
-        <div className="topbar-item">
-          <span className="topbar-label">Navigation</span>
-          <p className="topbar-value">
-            <a href="/">发送台</a> / <a href="/admin">管理后台</a>
-          </p>
-        </div>
+
+        <nav className="site-nav">
+          <a href="/">首页</a>
+          <a href="/preferences">偏好设置</a>
+          <a href="/briefing">发送工作台</a>
+          <a href="/admin">管理后台</a>
+        </nav>
       </header>
 
-      <main className="history-grid">
-        <section className="panel history-list-panel stack-md">
-          <div className="stack-sm">
-            <p className="meta-text">Send History</p>
-            <h1 className="section-title">历史发送</h1>
-            <p className="body-copy">{message}</p>
+      <main className="history-layout">
+        <section className="glass-card section-card stack-md">
+          <div className="split-heading">
+            <div>
+              <p className="eyebrow">Send History</p>
+              <h1 className="page-title">历史发送</h1>
+              <p className="body-copy">{message}</p>
+            </div>
+            <span className="micro-copy">records: {records.length}</span>
           </div>
 
-          <div className="history-list" aria-busy={status === "loading"}>
+          <div className="meta-board">
+            <div className="meta-board__item">
+              <span className="field-label">Backend API</span>
+              <strong className="meta-inline">{apiBaseUrl}</strong>
+            </div>
+            <div className="meta-board__item">
+              <span className="field-label">用途</span>
+              <strong>追踪失败阶段、查看 runId 详情、复盘最近一次正文</strong>
+            </div>
+          </div>
+
+          <div className="record-list" aria-busy={status === "loading"}>
             {records.map((record) => (
               <button
                 key={record.runId}
                 type="button"
-                className="history-row state-transition"
+                className="record-card"
                 data-active={record.runId === selectedSummary?.runId}
                 onClick={() => setSelectedRunId(record.runId)}
               >
-                <span className="status-pill" data-status={record.status}>
-                  {record.status}
-                </span>
-                <span>
-                  <strong>{record.recipientEmail}</strong>
-                  <span className="meta-text">{formatDateTime(record.requestedAt)}</span>
-                </span>
-                <span className="meta-text">{record.runId}</span>
+                <div className="record-card__top">
+                  <span className="status-chip" data-status={record.status}>
+                    {record.status}
+                  </span>
+                  <span className="micro-copy">{formatDateTime(record.requestedAt)}</span>
+                </div>
+                <strong>{record.recipientEmail}</strong>
+                <p className="record-card__meta">{record.runId}</p>
               </button>
             ))}
 
-            {!records.length && (
-              <div className="status-message" data-status={status === "failed" ? "error" : "warning"}>
+            {!records.length ? (
+              <div className="notice-banner" data-status={status === "failed" ? "error" : "warning"}>
                 {message}
               </div>
-            )}
+            ) : null}
           </div>
         </section>
 
-        <section className="panel history-detail-panel stack-md">
-          <div className="stack-sm">
-            <p className="meta-text">Record Detail</p>
-            <h2 className="section-title">记录详情</h2>
+        <section className="glass-card section-card stack-lg">
+          <div className="split-heading">
+            <div>
+              <p className="eyebrow">Record Detail</p>
+              <h2 className="page-title page-title--compact">记录详情</h2>
+            </div>
+            <span className="micro-copy">{selectedSummary?.runId ?? "未选择"}</span>
           </div>
 
           {selectedSummary ? (
@@ -191,57 +205,20 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 <Detail label="失败阶段" value={selectedSummary.failedStep ?? "无"} />
               </div>
 
-              {selectedSummary.errorMessage && (
-                <div className="status-message" data-status="error">
+              {selectedSummary.errorMessage ? (
+                <div className="notice-banner notice-banner--danger">
                   {selectedSummary.errorCode}：{selectedSummary.errorMessage}
                 </div>
-              )}
+              ) : null}
 
               {selectedRecord?.brief ? (
-                <article className="stack-md">
-                  <div className="stack-sm">
-                    <h3 className="section-title">{selectedRecord.brief.title}</h3>
-                    <p className="body-copy">{selectedRecord.brief.openingSummary}</p>
-                  </div>
-
-                  <div className="preview-grid">
-                    {selectedRecord.brief.sections.map((section) => (
-                      <section key={section.key} className="preview-column stack-md">
-                        <span className="category-label" data-category={section.key}>
-                          {section.title}
-                        </span>
-                        <ol className="preview-list">
-                          {section.items.map((item) => (
-                            <li key={`${section.key}-${item.title}`} className="stack-sm">
-                              <div>
-                                <p className="preview-item-title">{item.title}</p>
-                                <p className="preview-item-summary">{item.summary}</p>
-                                <p className="helper-text">{item.whyItMatters}</p>
-                              </div>
-                              <a href={item.sourceUrl} target="_blank" rel="noreferrer">
-                                {item.sourceName ?? "查看来源"}
-                              </a>
-                            </li>
-                          ))}
-                        </ol>
-                      </section>
-                    ))}
-                  </div>
-
-                  <div className="status-message" data-status="success">
-                    今日重点：{selectedRecord.brief.finalTakeaway}
-                  </div>
-                </article>
+                <BriefPreview brief={selectedRecord.brief} title={selectedRecord.brief.title} />
               ) : (
-                <div className="status-message" data-status="warning">
-                  这条记录尚未保存可预览的晨报内容。
-                </div>
+                <div className="notice-banner notice-banner--warning">这条记录尚未保存可预览的晨报内容。</div>
               )}
             </div>
           ) : (
-            <div className="status-message" data-status="warning">
-              选择一条发送记录后查看详情。
-            </div>
+            <div className="notice-banner notice-banner--warning">选择一条发送记录后查看详情。</div>
           )}
         </section>
       </main>
@@ -251,9 +228,9 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="detail-item">
-      <span className="result-key">{label}</span>
-      <span className="result-value">{value}</span>
+    <div className="detail-card">
+      <span className="field-label">{label}</span>
+      <span>{value}</span>
     </div>
   );
 }
