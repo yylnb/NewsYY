@@ -258,6 +258,69 @@ body {
   grid-template-columns: minmax(0, 1.1fr) minmax(22rem, 0.9fr);
 }
 
+.preference-page {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.preference-wizard-layout {
+  align-items: start;
+  display: grid;
+  gap: var(--space-6);
+}
+
+.preference-wizard-panel {
+  min-height: 38rem;
+  padding: var(--space-6);
+}
+
+.wizard-sidebar {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-5);
+}
+
+.wizard-step-list {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.wizard-step-list li {
+  background: rgb(255 249 238 / 0.62);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: var(--space-3);
+}
+
+.wizard-step-list li[data-active="true"] {
+  background: var(--color-ink-950);
+  border-color: var(--color-ink-950);
+  color: white;
+}
+
+.selected-keyword-box {
+  background: rgb(255 249 238 / 0.58);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.selected-keyword-box p {
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  line-height: 1.6;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .section-heading {
   display: grid;
   gap: var(--space-3);
@@ -310,6 +373,10 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
 }
 
+.large-topic-grid {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
 .topic-choice-button {
   background: rgb(255 249 238 / 0.72);
   border: 1px solid var(--border-subtle);
@@ -353,6 +420,27 @@ body {
 .questionnaire-list {
   display: grid;
   gap: var(--space-3);
+}
+
+.keyword-group-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.keyword-group-card {
+  background: rgb(255 249 238 / 0.56);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.keyword-group-card h3 {
+  color: var(--text-primary);
+  font-size: 1rem;
+  margin: 0;
 }
 
 .questionnaire-card {
@@ -405,6 +493,24 @@ body {
   display: grid;
   gap: var(--space-2);
   grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.wizard-footer {
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+}
+
+.preference-review-grid,
+.preference-summary-grid,
+.style-choice-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
 }
 
 .segment-button {
@@ -1146,6 +1252,10 @@ a.secondary-button:hover {
     grid-template-columns: minmax(22rem, 0.9fr) minmax(0, 1.3fr);
   }
 
+  .preference-wizard-layout {
+    grid-template-columns: minmax(15rem, 0.42fr) minmax(0, 1fr);
+  }
+
   .history-list-panel,
   .send-card {
     position: sticky;
@@ -1155,6 +1265,11 @@ a.secondary-button:hover {
   .admin-detail-panel {
     max-height: calc(100vh - 7rem);
     overflow: auto;
+    position: sticky;
+    top: 6.5rem;
+  }
+
+  .wizard-sidebar {
     position: sticky;
     top: 6.5rem;
   }
@@ -1183,6 +1298,16 @@ a.secondary-button:hover {
   .hero-section,
   .workspace-grid {
     grid-template-columns: 1fr;
+  }
+
+  .page-intro {
+    align-items: start;
+    grid-template-columns: 1fr;
+  }
+
+  .page-intro h1 {
+    font-size: 3.2rem;
+    line-height: 1.05;
   }
 
   .hero-section {
@@ -1238,6 +1363,16 @@ a.secondary-button:hover {
     font-size: 1rem;
   }
 
+  .page-intro h1 {
+    font-size: 2.55rem;
+    line-height: 1.08;
+  }
+
+  .preference-page .page-intro h1 {
+    font-size: 2.35rem;
+    max-width: 10em;
+  }
+
   .signup-card,
   .preference-box,
   .send-card,
@@ -1253,7 +1388,12 @@ a.secondary-button:hover {
 
   .segmented-grid,
   .topic-choice-grid,
+  .large-topic-grid,
+  .keyword-group-grid,
   .preference-grid,
+  .preference-summary-grid,
+  .preference-review-grid,
+  .style-choice-grid,
   .detail-grid,
   .admin-status-strip,
   .metrics-grid,
@@ -1263,6 +1403,16 @@ a.secondary-button:hover {
 
   .custom-keyword-row {
     grid-template-columns: 1fr;
+  }
+
+  .preference-wizard-panel {
+    min-height: auto;
+    padding: var(--space-4);
+  }
+
+  .wizard-footer {
+    align-items: stretch;
+    flex-direction: column-reverse;
   }
 
   .admin-section-toolbar,

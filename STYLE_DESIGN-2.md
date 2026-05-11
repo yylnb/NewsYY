@@ -56,6 +56,20 @@
 - 列表与详情统一为同一套卡片系统，并用顶部短线强化层级。
 - 修复 grid/stretch 导致列表区空白过大的布局问题：通过 `align-content/align-items` 限制拉伸行为。
 
+### 偏好问卷（Preferences）
+
+目标：把“用户自己想关键词”的负担改成“用户做选择题”。
+
+- 偏好设置从首页内嵌表单独立为 `/preferences` 页面，首页只保留当前偏好摘要和入口。
+- 问卷按页推进：
+  - 第 1 页选择大主题，最多 5 个。
+  - 后续每页只处理一个主题，例如科技、政治、足球。
+  - 最后一页确认主题、关键词、内容风格和排除词。
+- 关键词使用集中“关键词记录”配置：`topic -> keywordGroups -> keywords`。
+- 每个主题内部按板块展示关键词，例如足球包含欧冠、西甲、英超、德甲、中超与国家队等板块。
+- 每个主题页仍保留自定义关键词输入，但它是补充项，不再是主要操作。
+- 侧栏持续显示步骤和已选关键词，帮助用户知道当前问卷进度。
+
 ### 管理后台（Admin Console）
 
 目标：像“控制室”，不再是工程调试页。
@@ -81,8 +95,10 @@
 ## 6. 本轮改动涉及的核心文件
 
 - `components/BriefingConsole.tsx`
+- `components/PreferenceWizard.tsx`
+- `app/preferences/page.tsx`
 - `components/HistoryConsole.tsx`
 - `components/AdminConsole.tsx`
+- `lib/brief/topic-config.ts`
 - `styles/design-tokens.css`
 - `app/globals.css`
-

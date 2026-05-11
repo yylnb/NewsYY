@@ -391,7 +391,7 @@ function parseKeywordList(value: string) {
     .split(/[,，\n]/)
     .map((item) => item.trim())
     .filter(Boolean)
-    .slice(0, 20);
+    .slice(0, 80);
 }
 
 function rankResultsByPreferences(

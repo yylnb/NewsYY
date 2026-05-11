@@ -293,9 +293,9 @@ function normalizeKeywordText(value: unknown) {
     .split(/[,，\n]/)
     .map((item) => item.trim())
     .filter(Boolean)
-    .slice(0, 20)
+    .slice(0, 80)
     .join("，")
-    .slice(0, 300);
+    .slice(0, 1200);
 }
 
 function readBearerToken(authHeader: string | undefined) {

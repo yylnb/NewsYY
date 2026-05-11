@@ -1,0 +1,492 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
+import type { MeResponse, PreferencesResponse, PublicUser, UserBriefPreferences } from "@/lib/auth/types";
+import {
+  BRIEF_TOPICS,
+  MAX_SELECTED_TOPICS,
+  decodeTopicPreset,
+  encodeTopicPreset,
+  getTopicByKey,
+  type BriefTopic,
+} from "@/lib/brief/topic-config";
+
+const DEFAULT_PREFERENCES: UserBriefPreferences = {
+  topicPreset: encodeTopicPreset(["tech", "world", "football"]),
+  includeKeywords: "",
+  excludeKeywords: "",
+  contentStyle: "brief",
+};
+
+const STYLE_OPTIONS = [
+  { value: "brief", label: "简报型", copy: "少废话，适合早上快速扫读。" },
+  { value: "deep", label: "深读型", copy: "保留更多背景、因果和后续观察。" },
+  { value: "investment", label: "投资型", copy: "强调公司、行业、宏观变量和风险。" },
+  { value: "football", label: "足球专版", copy: "足球栏目更细，比赛、转会和赛程优先。" },
+] as const;
+
+export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
+  const [authToken, setAuthToken] = useState("");
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [customKeywordDraft, setCustomKeywordDraft] = useState("");
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "failed">("idle");
+  const [message, setMessage] = useState("正在读取登录状态。");
+
+  useEffect(() => {
+    const storedToken = window.localStorage.getItem("newsyy.authToken") ?? "";
+
+    if (!storedToken) {
+      setLoadStatus("failed");
+      setMessage("请先在发送台用邮箱登录，再回来设置偏好。");
+      return;
+    }
+
+    setAuthToken(storedToken);
+    loadCurrentUser(storedToken);
+  }, []);
+
+  const selectedTopicKeys = useMemo(() => decodeTopicPreset(preferences.topicPreset), [preferences.topicPreset]);
+  const selectedTopics = useMemo(
+    () => selectedTopicKeys.map((key) => getTopicByKey(key)).filter((topic): topic is BriefTopic => Boolean(topic)),
+    [selectedTopicKeys],
+  );
+  const selectedKeywordSet = useMemo(
+    () => new Set(parseKeywordText(preferences.includeKeywords)),
+    [preferences.includeKeywords],
+  );
+  const topicStepCount = selectedTopics.length;
+  const finalStepIndex = topicStepCount + 1;
+  const totalSteps = finalStepIndex + 1;
+  const currentTopic = stepIndex > 0 && stepIndex <= topicStepCount ? selectedTopics[stepIndex - 1] : null;
+
+  async function loadCurrentUser(token: string) {
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/me"), {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+      });
+      const payload = (await response.json()) as MeResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setUser(payload.user);
+      setPreferences(payload.user.preferences);
+      setLoadStatus("ready");
+      setMessage("偏好已载入。");
+    } catch (error) {
+      window.localStorage.removeItem("newsyy.authToken");
+      setAuthToken("");
+      setUser(null);
+      setLoadStatus("failed");
+      setMessage(error instanceof Error ? error.message : "登录会话失效，请重新登录。");
+    }
+  }
+
+  async function savePreferences() {
+    if (!authToken || !user) {
+      return;
+    }
+
+    setSaveStatus("saving");
+    setMessage("");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/preferences"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(preferences),
+      });
+      const payload = (await response.json()) as PreferencesResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setUser(payload.user);
+      setPreferences(payload.preferences);
+      setSaveStatus("idle");
+      setMessage("偏好已保存，下一次发送会按这套问卷结果生成。");
+    } catch (error) {
+      setSaveStatus("failed");
+      setMessage(error instanceof Error ? error.message : "偏好保存失败");
+    }
+  }
+
+  function toggleTopic(topicKey: string) {
+    setPreferences((current) => {
+      const currentKeys = decodeTopicPreset(current.topicPreset);
+      const isSelected = currentKeys.includes(topicKey);
+      const nextKeys = isSelected
+        ? currentKeys.filter((key) => key !== topicKey)
+        : [...currentKeys, topicKey].slice(0, MAX_SELECTED_TOPICS);
+
+      return {
+        ...current,
+        topicPreset: encodeTopicPreset(nextKeys),
+      };
+    });
+  }
+
+  function toggleKeyword(keyword: string) {
+    setPreferences((current) => {
+      const keywords = parseKeywordText(current.includeKeywords);
+      const nextKeywords = keywords.includes(keyword)
+        ? keywords.filter((item) => item !== keyword)
+        : [...keywords, keyword];
+
+      return {
+        ...current,
+        includeKeywords: serializeKeywords(nextKeywords),
+      };
+    });
+  }
+
+  function addCustomKeywords() {
+    const customKeywords = parseKeywordText(customKeywordDraft);
+
+    if (customKeywords.length === 0) {
+      return;
+    }
+
+    setPreferences((current) => ({
+      ...current,
+      includeKeywords: serializeKeywords([...parseKeywordText(current.includeKeywords), ...customKeywords]),
+    }));
+    setCustomKeywordDraft("");
+  }
+
+  function goNext() {
+    setCustomKeywordDraft("");
+    setStepIndex((current) => Math.min(current + 1, finalStepIndex));
+  }
+
+  function goBack() {
+    setCustomKeywordDraft("");
+    setStepIndex((current) => Math.max(current - 1, 0));
+  }
+
+  return (
+    <div className="app-shell app-frame product-frame">
+      <header className="site-nav glass-panel">
+        <a className="brand-lockup" href="/">
+          <span className="brand-mark">晨</span>
+          <span>每日晨报</span>
+        </a>
+        <nav className="nav-links" aria-label="主导航">
+          <a href="/">发送台</a>
+          <a href="/preferences">偏好问卷</a>
+          <a href="/history">发送记录</a>
+          <a href="/admin">管理后台</a>
+        </nav>
+        <span className="env-chip">{user ? "偏好设置" : "等待登录"}</span>
+      </header>
+
+      <main className="preference-page">
+        <section className="page-intro">
+          <div className="section-heading">
+            <span className="section-kicker">Preference Survey</span>
+            <h1>一页一页选出你真正想看的晨报</h1>
+            <p>不用自己想关键词。先选大方向，再在每个主题里点选具体板块和关键词。</p>
+          </div>
+          <div className="intro-meta-card">
+            <span>Progress</span>
+            <strong>{loadStatus === "ready" ? `${stepIndex + 1} / ${totalSteps}` : "未开始"}</strong>
+          </div>
+        </section>
+
+        {loadStatus !== "ready" ? (
+          <section className="panel preference-wizard-panel">
+            <div className="status-message" data-status={loadStatus === "failed" ? "warning" : "success"}>
+              {message}
+            </div>
+            <div className="button-row">
+              <a className="primary-button state-transition" href="/">
+                返回发送台
+              </a>
+            </div>
+          </section>
+        ) : (
+          <section className="preference-wizard-layout">
+            <aside className="panel wizard-sidebar">
+              <div className="stack-sm">
+                <p className="meta-text">当前用户</p>
+                <strong>{user?.email}</strong>
+              </div>
+              <ol className="wizard-step-list">
+                <li data-active={stepIndex === 0}>选择主题</li>
+                {selectedTopics.map((topic, index) => (
+                  <li key={topic.key} data-active={stepIndex === index + 1}>
+                    {topic.title}
+                  </li>
+                ))}
+                <li data-active={stepIndex === finalStepIndex}>确认保存</li>
+              </ol>
+              <div className="selected-keyword-box">
+                <span className="field-label">已选关键词</span>
+                <p>{parseKeywordText(preferences.includeKeywords).join("，") || "还没有选择关键词"}</p>
+              </div>
+            </aside>
+
+            <section className="panel preference-wizard-panel">
+              {stepIndex === 0 ? (
+                <TopicSelectionStep
+                  selectedTopicKeys={selectedTopicKeys}
+                  onToggleTopic={toggleTopic}
+                />
+              ) : null}
+
+              {currentTopic ? (
+                <TopicKeywordStep
+                  topic={currentTopic}
+                  selectedKeywordSet={selectedKeywordSet}
+                  customKeywordDraft={customKeywordDraft}
+                  onToggleKeyword={toggleKeyword}
+                  onDraftChange={setCustomKeywordDraft}
+                  onAddCustomKeywords={addCustomKeywords}
+                />
+              ) : null}
+
+              {stepIndex === finalStepIndex ? (
+                <FinalStep
+                  preferences={preferences}
+                  selectedTopics={selectedTopics}
+                  saveStatus={saveStatus}
+                  message={message}
+                  onChangePreferences={setPreferences}
+                  onSave={savePreferences}
+                />
+              ) : null}
+
+              <div className="wizard-footer">
+                <button className="secondary-button state-transition" type="button" onClick={goBack} disabled={stepIndex === 0}>
+                  上一步
+                </button>
+                {stepIndex < finalStepIndex ? (
+                  <button className="primary-button state-transition" type="button" onClick={goNext}>
+                    确定，继续
+                  </button>
+                ) : (
+                  <a className="secondary-button state-transition" href="/">
+                    回到发送台
+                  </a>
+                )}
+              </div>
+            </section>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function TopicSelectionStep({
+  selectedTopicKeys,
+  onToggleTopic,
+}: {
+  selectedTopicKeys: string[];
+  onToggleTopic: (topicKey: string) => void;
+}) {
+  return (
+    <div className="stack-lg">
+      <div className="section-heading">
+        <span className="section-kicker">Step 1</span>
+        <h2 className="section-title">先选你想覆盖的大主题</h2>
+        <p className="body-copy">最多选择 {MAX_SELECTED_TOPICS} 个。后面会逐个主题询问更具体的关键词。</p>
+      </div>
+      <div className="topic-choice-grid large-topic-grid" role="group" aria-label="主题选择">
+        {BRIEF_TOPICS.map((topic) => {
+          const isSelected = selectedTopicKeys.includes(topic.key);
+          const wouldExceedLimit = !isSelected && selectedTopicKeys.length >= MAX_SELECTED_TOPICS;
+
+          return (
+            <button
+              key={topic.key}
+              className="topic-choice-button state-transition"
+              data-active={isSelected}
+              disabled={wouldExceedLimit}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => onToggleTopic(topic.key)}
+            >
+              <strong>{topic.title}</strong>
+              <span>{topic.description}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="helper-text">已选择 {selectedTopicKeys.length} / {MAX_SELECTED_TOPICS} 个主题。</p>
+    </div>
+  );
+}
+
+function TopicKeywordStep({
+  topic,
+  selectedKeywordSet,
+  customKeywordDraft,
+  onToggleKeyword,
+  onDraftChange,
+  onAddCustomKeywords,
+}: {
+  topic: BriefTopic;
+  selectedKeywordSet: Set<string>;
+  customKeywordDraft: string;
+  onToggleKeyword: (keyword: string) => void;
+  onDraftChange: (value: string) => void;
+  onAddCustomKeywords: () => void;
+}) {
+  return (
+    <div className="stack-lg">
+      <div className="section-heading">
+        <span className="section-kicker">Topic</span>
+        <h2 className="section-title">{topic.title}</h2>
+        <p className="body-copy">{topic.description}</p>
+      </div>
+      <div className="keyword-group-grid">
+        {topic.keywordGroups.map((group) => (
+          <section className="keyword-group-card" key={`${topic.key}-${group.title}`}>
+            <h3>{group.title}</h3>
+            <div className="keyword-chip-grid" role="group" aria-label={`${topic.title}-${group.title}`}>
+              {group.keywords.map((keyword) => (
+                <button
+                  key={`${topic.key}-${group.title}-${keyword}`}
+                  className="keyword-chip state-transition"
+                  data-active={selectedKeywordSet.has(keyword)}
+                  type="button"
+                  aria-pressed={selectedKeywordSet.has(keyword)}
+                  onClick={() => onToggleKeyword(keyword)}
+                >
+                  {keyword}
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      <div className="custom-keyword-row">
+        <input
+          className="text-input state-transition"
+          value={customKeywordDraft}
+          onChange={(event) => onDraftChange(event.target.value)}
+          placeholder={`自定义${topic.title}关键词，例如你常看的球队、公司或城市`}
+        />
+        <button className="secondary-button state-transition" type="button" onClick={onAddCustomKeywords}>
+          加入
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FinalStep({
+  preferences,
+  selectedTopics,
+  saveStatus,
+  message,
+  onChangePreferences,
+  onSave,
+}: {
+  preferences: UserBriefPreferences;
+  selectedTopics: BriefTopic[];
+  saveStatus: "idle" | "saving" | "failed";
+  message: string;
+  onChangePreferences: Dispatch<SetStateAction<UserBriefPreferences>>;
+  onSave: () => void;
+}) {
+  return (
+    <div className="stack-lg">
+      <div className="section-heading">
+        <span className="section-kicker">Final</span>
+        <h2 className="section-title">确认你的晨报口味</h2>
+        <p className="body-copy">保存后，下一次手动发送和定时发送都会使用这套偏好。</p>
+      </div>
+      <div className="preference-review-grid">
+        <Detail label="主题" value={selectedTopics.map((topic) => topic.title).join("，")} />
+        <Detail label="关键词" value={preferences.includeKeywords || "未选择"} />
+      </div>
+      <div className="preference-block">
+        <span className="field-label">内容风格</span>
+        <div className="style-choice-grid" role="group" aria-label="内容风格">
+          {STYLE_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              className="topic-choice-button state-transition"
+              data-active={preferences.contentStyle === option.value}
+              type="button"
+              onClick={() =>
+                onChangePreferences((current) => ({
+                  ...current,
+                  contentStyle: option.value,
+                }))
+              }
+            >
+              <strong>{option.label}</strong>
+              <span>{option.copy}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="stack-sm" htmlFor="exclude-keywords">
+        <span className="field-label">不想看到的关键词</span>
+        <textarea
+          id="exclude-keywords"
+          className="text-input textarea-input state-transition"
+          value={preferences.excludeKeywords}
+          onChange={(event) =>
+            onChangePreferences((current) => ({
+              ...current,
+              excludeKeywords: event.target.value,
+            }))
+          }
+          placeholder="例如：娱乐，博彩，八卦"
+          rows={3}
+        />
+      </label>
+      <div className="button-row">
+        <button className="primary-button state-transition" type="button" onClick={onSave} disabled={saveStatus === "saving"}>
+          {saveStatus === "saving" ? "正在保存" : "保存偏好"}
+        </button>
+      </div>
+      <p className="helper-text" data-status={saveStatus === "failed" ? "error" : "idle"}>
+        {message}
+      </p>
+    </div>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="detail-item">
+      <span className="result-key">{label}</span>
+      <span className="result-value">{value}</span>
+    </div>
+  );
+}
+
+function parseKeywordText(value: string) {
+  return value
+    .split(/[,，\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 80);
+}
+
+function serializeKeywords(keywords: string[]) {
+  return Array.from(new Set(keywords.map((keyword) => keyword.trim()).filter(Boolean)))
+    .slice(0, 80)
+    .join("，");
+}
+
+function toApiUrl(baseUrl: string, pathname: string) {
+  return `${baseUrl.replace(/\/$/, "")}${pathname}`;
+}
