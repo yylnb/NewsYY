@@ -23,6 +23,7 @@ import { generateWithDeepSeek } from "../vendors/deepseek.ts";
 import { sendWithResend } from "../vendors/resend.ts";
 import { searchWithZhipuRequest } from "../vendors/zhipu-search.ts";
 import { getBeijingDate } from "./date.ts";
+import { getDefaultTopics, getTopicsFromPreset } from "./topic-config.ts";
 
 export type SendDailyBriefOptions = {
   idempotencyKey?: string;
@@ -201,67 +202,42 @@ async function searchDailyBriefSources(
 }
 
 function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
-  const techFocus = preferences.topicPreset === "tech_focus" ? " 重点关注 AI 芯片 大模型 创业公司 产品发布" : "";
-  const worldFocus = preferences.topicPreset === "world_focus" ? " 重点关注 国际新闻 宏观经济 政策 市场动态" : "";
-  const footballFocus =
-    preferences.topicPreset === "football_focus" || preferences.contentStyle === "football"
-      ? " 重点关注 五大联赛 欧冠 转会 国家队"
-      : "";
+  const selectedTopics = getTopicsFromPreset(preferences.topicPreset);
+  const topics = selectedTopics.length > 0 ? selectedTopics : getDefaultTopics();
 
-  return [
-    {
-      key: "tech" as const,
-      title: "科技" as const,
+  return topics.map((topic) => {
+    const terms = topic.searchTerms.join(" ");
+    const legacyFocus = getLegacyTopicFocus(topic.key, preferences.topicPreset);
+    const styleFocus =
+      topic.key === "football" && preferences.contentStyle === "football"
+        ? " 五大联赛 欧冠 转会 国家队"
+        : "";
+    const queryTerms = `${terms}${legacyFocus}${styleFocus}`;
+
+    return {
+      key: topic.key,
+      title: topic.title,
       queries: [
         {
-          query: `${date} 最近24小时 AI 互联网 芯片 创业公司 重要科技新闻${techFocus}`,
+          query: `${date} 最近24小时 ${queryTerms}`,
           recencyFilter: "oneDay",
         },
         {
-          query: `最近24小时 AI 互联网 芯片 创业公司 重要科技新闻${techFocus}`,
+          query: `最近24小时 ${queryTerms}`,
           recencyFilter: "oneDay",
         },
-        { query: `AI 互联网 芯片 创业公司 重要科技新闻${techFocus}`, recencyFilter: undefined },
+        {
+          query: queryTerms,
+          recencyFilter: undefined,
+        },
       ],
-    },
-    {
-      key: "world" as const,
-      title: "全球" as const,
-      queries: [
-        {
-          query: `${date} 最近24小时 国际新闻 宏观经济 政策 市场 全球要闻${worldFocus}`,
-          recencyFilter: "oneDay",
-        },
-        {
-          query: `最近24小时 国际新闻 宏观经济 政策 市场 全球要闻${worldFocus}`,
-          recencyFilter: "oneDay",
-        },
-        { query: `最近24小时 国际新闻 环球要闻 重要政策 国际市场${worldFocus}`, recencyFilter: "oneDay" },
-        { query: `国际新闻 宏观经济 政策 市场 全球要闻${worldFocus}`, recencyFilter: undefined },
-        { query: `国际新闻 环球要闻 国际市场 重点事件${worldFocus}`, recencyFilter: undefined },
-      ],
-    },
-    {
-      key: "football" as const,
-      title: "足球" as const,
-      queries: [
-        {
-          query: `${date} 最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程${footballFocus}`,
-          recencyFilter: "oneDay",
-        },
-        {
-          query: `最近24小时 五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程${footballFocus}`,
-          recencyFilter: "oneDay",
-        },
-        { query: `五大联赛 欧冠 国家队 转会 足球新闻 比赛结果 赛程${footballFocus}`, recencyFilter: undefined },
-      ],
-    },
-  ];
+    };
+  });
 }
 
 async function searchSectionWithFallback(section: {
-  key: "tech" | "world" | "football";
-  title: "科技" | "全球" | "足球";
+  key: string;
+  title: string;
   queries: Array<{ query: string; recencyFilter?: string }>;
 }, preferences: UserBriefPreferences) {
   const merged = new Map<string, SectionSearchResults["results"][number]>();
@@ -330,7 +306,7 @@ async function generateDailyBrief(
   ]);
 
   const parsed = parseBriefJson(runId, rawText);
-  return validateDailyBrief(runId, parsed);
+  return validateDailyBrief(runId, parsed, preferences);
 }
 
 function buildWritingPrompt(
@@ -338,10 +314,26 @@ function buildWritingPrompt(
   searchResults: SectionSearchResults[],
   preferences: UserBriefPreferences,
 ) {
+  const selectedTopics = getTopicsFromPreset(preferences.topicPreset);
+  const topicTitles = selectedTopics.map((topic) => topic.title).join("、");
+  const sectionSchema = selectedTopics.map((topic) => ({
+    key: topic.key,
+    title: topic.title,
+    items: [
+      {
+        title: "新闻标题",
+        summary: "简洁摘要",
+        whyItMatters: "为什么重要",
+        sourceName: "来源名称",
+        sourceUrl: "https://example.com",
+      },
+    ],
+  }));
+
   return `
 请根据以下搜索结果生成一份中文每日晨报。
 
-固定主题：科技、全球新闻、足球。
+用户选择的主题：${topicTitles || "科技、全球、足球"}。
 日期：${date}，使用北京时间。
 用户偏好：
 - 主题选择：${describeTopicPreset(preferences.topicPreset)}
@@ -354,26 +346,12 @@ function buildWritingPrompt(
 2. JSON 结构必须完全匹配：
 {
   "date": "YYYY-MM-DD",
-  "title": "科技、全球与足球每日晨报",
+  "title": "${topicTitles || "个性化"}每日晨报",
   "openingSummary": "3到5句话的开场摘要",
-  "sections": [
-    {
-      "key": "tech",
-      "title": "科技",
-      "items": [
-        {
-          "title": "新闻标题",
-          "summary": "简洁摘要",
-          "whyItMatters": "为什么重要",
-          "sourceName": "来源名称",
-          "sourceUrl": "https://example.com"
-        }
-      ]
-    }
-  ],
+  "sections": ${JSON.stringify(sectionSchema, null, 4)},
   "finalTakeaway": "一句今日重点总结"
 }
-3. sections 必须包含 tech、world、football 三个栏目。
+3. sections 必须且只能包含用户选择的主题栏目，key 和 title 必须与上面的结构完全一致。
 4. 优先每个栏目 3 到 5 条；如果某个栏目提供的搜索结果不足 3 条，可以输出 1 到 2 条，但不能编造。
 5. 每条 sourceUrl 必须来自下面搜索结果，不能编造。
 6. 语言必须符合用户选择的内容风格，但 JSON 结构保持稳定。
@@ -466,7 +444,29 @@ function describeTopicPreset(topicPreset: UserBriefPreferences["topicPreset"]) {
     return "足球优先，足球栏目优先选择重要比赛、赛程、转会和国家队动态。";
   }
 
+  const topics = getTopicsFromPreset(topicPreset);
+
+  if (topics.length > 0) {
+    return `${topics.map((topic) => topic.title).join("、")}。每个栏目优先选择本主题下与关注关键词匹配的候选内容。`;
+  }
+
   return "均衡覆盖科技、全球新闻和足球。";
+}
+
+function getLegacyTopicFocus(topicKey: string, topicPreset: string) {
+  if (topicKey === "tech" && topicPreset === "tech_focus") {
+    return " AI 芯片 大模型 创业公司 产品发布";
+  }
+
+  if (topicKey === "world" && topicPreset === "world_focus") {
+    return " 国际新闻 宏观经济 政策 市场动态";
+  }
+
+  if (topicKey === "football" && topicPreset === "football_focus") {
+    return " 五大联赛 欧冠 转会 国家队";
+  }
+
+  return "";
 }
 
 function describeContentStyle(contentStyle: UserBriefPreferences["contentStyle"]) {
@@ -493,7 +493,11 @@ function parseBriefJson(runId: string, rawText: string): unknown {
   }
 }
 
-function validateDailyBrief(runId: string, value: unknown): DailyBrief {
+function validateDailyBrief(
+  runId: string,
+  value: unknown,
+  preferences: UserBriefPreferences,
+): DailyBrief {
   if (!isRecord(value)) {
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报 JSON 结构不是对象");
   }
@@ -511,10 +515,20 @@ function validateDailyBrief(runId: string, value: unknown): DailyBrief {
   }
 
   const validatedSections = sections.map((section) => validateDailyBriefSection(runId, section));
-  const sectionKeys = new Set(validatedSections.map((section) => section.key));
 
-  if (!sectionKeys.has("tech") || !sectionKeys.has("world") || !sectionKeys.has("football")) {
-    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报必须包含科技、全球、足球三个栏目");
+  if (validatedSections.length < 1 || validatedSections.length > 5) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目数量必须在 1 到 5 个之间");
+  }
+
+  const expectedTopics = getTopicsFromPreset(preferences.topicPreset);
+  const expectedKeys = expectedTopics.map((topic) => topic.key);
+  const sectionKeys = validatedSections.map((section) => section.key);
+
+  if (
+    expectedKeys.length !== sectionKeys.length ||
+    expectedKeys.some((key) => !sectionKeys.includes(key))
+  ) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目必须与用户选择的主题一致");
   }
 
   return {
@@ -531,11 +545,11 @@ function validateDailyBriefSection(runId: string, value: unknown): DailyBriefSec
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目结构不合法");
   }
 
-  if (value.key !== "tech" && value.key !== "world" && value.key !== "football") {
+  if (typeof value.key !== "string" || !/^[a-z_]+$/.test(value.key)) {
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目 key 不合法");
   }
 
-  if (value.title !== "科技" && value.title !== "全球" && value.title !== "足球") {
+  if (typeof value.title !== "string" || !value.title.trim()) {
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目 title 不合法");
   }
 

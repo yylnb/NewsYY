@@ -33,6 +33,15 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       null,
     [failedRecords, recentRecords, selectedRunId],
   );
+  const latestIssue = useMemo(() => {
+    const failure = overview?.topFailureReasons[0];
+
+    if (!failure) {
+      return "暂无高频失败";
+    }
+
+    return `${failure.errorCode} · ${failure.count} 次`;
+  }, [overview]);
 
   useEffect(() => {
     const storedToken = window.localStorage.getItem("newsyy.adminToken") ?? "";
@@ -297,7 +306,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         <div className="section-heading">
           <span className="section-kicker">Control Room</span>
           <h1>管理后台</h1>
-          <p>用一个令牌查看系统健康、发送成功率、失败日志和手动重发入口。信息保持密集，但层级更清楚。</p>
+          <p>查看系统健康、发送成功率、失败日志和手动重发入口。重点指标靠前，细节记录向下展开。</p>
         </div>
         <div className="intro-meta-card">
           <span>Backend</span>
@@ -305,15 +314,22 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         </div>
       </section>
 
+      {overview ? (
+        <section className="admin-status-strip" aria-label="后台状态摘要">
+          <StatusTile label="发送成功率" value={`${overview.successRate}%`} status={overview.successRate >= 80 ? "sent" : "pending"} />
+          <StatusTile label="7 天成功 / 总量" value={`${overview.recent7d.sent} / ${overview.recent7d.total}`} status="sent" />
+          <StatusTile label="待处理失败" value={String(overview.failedSends)} status={overview.failedSends > 0 ? "failed" : "sent"} />
+          <StatusTile label="主要失败原因" value={latestIssue} status={overview.topFailureReasons.length ? "failed" : "sent"} />
+        </section>
+      ) : null}
+
       <main className="admin-grid">
         <section className="stack-lg">
-          <div className="panel stack-md">
+          <div className="panel stack-md admin-access-panel">
             <div className="stack-sm">
               <p className="meta-text">Access Control</p>
               <h1 className="section-title">后台入口</h1>
-              <p className="body-copy">
-                使用 `.env` 里的 `ADMIN_API_TOKEN` 访问管理后台，查看运营指标、失败日志并手动重发历史晨报。
-              </p>
+              <p className="body-copy">令牌只保存在当前浏览器，用于读取运营数据和执行重发。</p>
             </div>
 
             <form className="stack-sm" onSubmit={saveAdminToken}>
@@ -331,7 +347,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
               </label>
               <div className="button-row">
                 <button className="primary-button state-transition" type="submit">
-                  加载后台
+                  {adminToken ? "刷新后台" : "加载后台"}
                 </button>
                 <button className="secondary-button state-transition" type="button" onClick={clearAdminToken}>
                   清除令牌
@@ -352,12 +368,12 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 </div>
 
                 <div className="metrics-grid">
-                  <MetricCard label="总用户数" value={String(overview.totalUsers)} />
-                  <MetricCard label="活跃订阅" value={String(overview.activeUsers)} />
+                  <MetricCard label="总用户数" value={String(overview.totalUsers)} tone="neutral" />
+                  <MetricCard label="活跃订阅" value={String(overview.activeUsers)} tone="success" />
                   <MetricCard label="暂停订阅" value={String(overview.pausedUsers)} />
                   <MetricCard label="累计发送" value={String(overview.totalSends)} />
-                  <MetricCard label="发送成功率" value={`${overview.successRate}%`} />
-                  <MetricCard label="失败次数" value={String(overview.failedSends)} />
+                  <MetricCard label="发送成功率" value={`${overview.successRate}%`} tone={overview.successRate >= 80 ? "success" : "warning"} />
+                  <MetricCard label="失败次数" value={String(overview.failedSends)} tone={overview.failedSends > 0 ? "danger" : "success"} />
                   <MetricCard label="24h 发送" value={`${overview.recent24h.sent} / ${overview.recent24h.total}`} />
                   <MetricCard label="7d 发送" value={`${overview.recent7d.sent} / ${overview.recent7d.total}`} />
                 </div>
@@ -418,9 +434,12 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           ) : null}
 
           <section className="panel stack-md">
-            <div className="stack-sm">
-              <p className="meta-text">Recent Runs</p>
-              <h2 className="section-title">最近发送记录</h2>
+            <div className="admin-section-toolbar">
+              <div className="stack-sm">
+                <p className="meta-text">Recent Runs</p>
+                <h2 className="section-title">最近发送记录</h2>
+              </div>
+              <span className="status-pill" data-status="pending">{recentRecords.length} 条</span>
             </div>
 
             <div className="admin-list">
@@ -445,9 +464,12 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           </section>
 
           <section className="panel stack-md">
-            <div className="stack-sm">
-              <p className="meta-text">Failure Log</p>
-              <h2 className="section-title">失败日志</h2>
+            <div className="admin-section-toolbar">
+              <div className="stack-sm">
+                <p className="meta-text">Failure Log</p>
+                <h2 className="section-title">失败日志</h2>
+              </div>
+              <span className="status-pill" data-status={failedRecords.length ? "failed" : "sent"}>{failedRecords.length} 条</span>
             </div>
 
             <div className="admin-list">
@@ -478,7 +500,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           </section>
         </section>
 
-        <section className="panel stack-md">
+        <section className="panel stack-md admin-detail-panel">
           <div className="stack-sm">
             <p className="meta-text">Record Detail</p>
             <h2 className="section-title">记录详情与手动重发</h2>
@@ -486,6 +508,24 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
           {selectedSummary ? (
             <div className="stack-md">
+              <div className="record-hero">
+                <span className="status-pill" data-status={selectedSummary.status}>
+                  {selectedSummary.status}
+                </span>
+                <div>
+                  <strong>{selectedSummary.recipientEmail}</strong>
+                  <span className="meta-text">{selectedSummary.runId}</span>
+                </div>
+                <button
+                  className="primary-button state-transition"
+                  type="button"
+                  onClick={handleResend}
+                  disabled={resendStatus === "loading" || detailStatus === "loading"}
+                >
+                  {resendStatus === "loading" ? "正在重发" : "重发"}
+                </button>
+              </div>
+
               <div className="detail-grid">
                 <Detail label="Run ID" value={selectedSummary.runId} />
                 <Detail label="状态" value={selectedSummary.status} />
@@ -503,17 +543,6 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 </div>
               ) : null}
 
-              <div className="button-row">
-                <button
-                  className="primary-button state-transition"
-                  type="button"
-                  onClick={handleResend}
-                  disabled={resendStatus === "loading" || detailStatus === "loading"}
-                >
-                  {resendStatus === "loading" ? "正在重发" : "手动重发这封晨报"}
-                </button>
-              </div>
-
               {resendMessage ? (
                 <p className="helper-text" data-status={resendStatus === "failed" ? "error" : "idle"}>
                   {resendMessage}
@@ -521,7 +550,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
               ) : null}
 
               {selectedRecord?.brief ? (
-                <article className="stack-md">
+                <article className="stack-md admin-brief-preview">
                   <div className="stack-sm">
                     <h3 className="section-title">{selectedRecord.brief.title}</h3>
                     <p className="body-copy">{selectedRecord.brief.openingSummary}</p>
@@ -572,9 +601,34 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   );
 }
 
-function MetricCard({ label, value }: { label: string; value: string }) {
+function StatusTile({
+  label,
+  value,
+  status,
+}: {
+  label: string;
+  value: string;
+  status: "sent" | "failed" | "pending";
+}) {
   return (
-    <div className="metric-card">
+    <div className="status-tile" data-status={status}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  tone = "neutral",
+}: {
+  label: string;
+  value: string;
+  tone?: "neutral" | "success" | "warning" | "danger";
+}) {
+  return (
+    <div className="metric-card" data-tone={tone}>
       <span className="topbar-label">{label}</span>
       <strong className="metric-value">{value}</strong>
     </div>

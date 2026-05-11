@@ -84,7 +84,11 @@ function getSectionColor(key: DailyBrief["sections"][number]["key"]) {
     return "#17634a";
   }
 
-  return "#b42335";
+  if (key === "football") {
+    return "#b42335";
+  }
+
+  return "#7a1f2d";
 }
 
 function escapeHtml(value: string) {

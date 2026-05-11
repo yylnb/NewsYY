@@ -1,4 +1,4 @@
-export type BriefSectionKey = "tech" | "world" | "football";
+export type BriefSectionKey = string;
 
 export type SendBriefStatus =
   | "idle"
@@ -26,7 +26,7 @@ export type DailyBriefItem = {
 
 export type DailyBriefSection = {
   key: BriefSectionKey;
-  title: "科技" | "全球" | "足球";
+  title: string;
   items: DailyBriefItem[];
 };
 

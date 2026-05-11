@@ -1,6 +1,6 @@
 export type SubscriptionStatus = "active" | "paused";
 
-export type TopicPreset = "balanced" | "tech_focus" | "world_focus" | "football_focus";
+export type TopicPreset = string;
 
 export type ContentStyle = "brief" | "deep" | "investment" | "football";
 

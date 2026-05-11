@@ -171,7 +171,9 @@ a {
 
 .category-label {
   align-items: center;
+  background: var(--color-tech-soft);
   border-radius: var(--radius-pill);
+  color: var(--color-tech);
   display: inline-flex;
   font-size: 0.75rem;
   font-weight: 700;

@@ -15,6 +15,14 @@ import type {
   SendBriefStatus,
   StepState,
 } from "@/lib/brief/types";
+import {
+  BRIEF_TOPICS,
+  MAX_SELECTED_TOPICS,
+  decodeTopicPreset,
+  encodeTopicPreset,
+  getTopicByKey,
+  type BriefTopic,
+} from "@/lib/brief/topic-config";
 
 const STEP_DEFINITIONS = [
   { key: "searching", label: "Search", copy: "检索智谱搜索候选信息" },
@@ -72,18 +80,11 @@ const INITIAL_BRIEF: DailyBrief = {
 };
 
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
-  topicPreset: "balanced",
+  topicPreset: encodeTopicPreset(["tech", "world", "football"]),
   includeKeywords: "",
   excludeKeywords: "",
   contentStyle: "brief",
 };
-
-const TOPIC_OPTIONS = [
-  { value: "balanced", label: "均衡覆盖" },
-  { value: "tech_focus", label: "科技优先" },
-  { value: "world_focus", label: "全球优先" },
-  { value: "football_focus", label: "足球优先" },
-] as const;
 
 const STYLE_OPTIONS = [
   { value: "brief", label: "简报型" },
@@ -118,6 +119,7 @@ export function BriefingConsole({
   const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
   const [preferenceStatus, setPreferenceStatus] = useState<"idle" | "saving" | "failed">("idle");
   const [preferenceMessage, setPreferenceMessage] = useState("保存后，下一次手动或定时发送都会使用这些偏好。");
+  const [customKeywordDrafts, setCustomKeywordDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const storedToken = window.localStorage.getItem("newsyy.authToken") ?? "";
@@ -144,6 +146,19 @@ export function BriefingConsole({
       state: resolveStepState(index, status),
     }));
   }, [status]);
+
+  const selectedTopicKeys = useMemo(
+    () => decodeTopicPreset(preferences.topicPreset),
+    [preferences.topicPreset],
+  );
+  const selectedTopics = useMemo(
+    () => selectedTopicKeys.map((key) => getTopicByKey(key)).filter((topic): topic is BriefTopic => Boolean(topic)),
+    [selectedTopicKeys],
+  );
+  const includeKeywordSet = useMemo(
+    () => new Set(parseKeywordText(preferences.includeKeywords)),
+    [preferences.includeKeywords],
+  );
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -496,30 +511,80 @@ export function BriefingConsole({
               <div className="section-heading">
                 <span className="section-kicker">Preferences</span>
                 <h2 className="section-title">编辑你的晨报偏好</h2>
-                <p className="body-copy">这些设置会在下一次手动发送和定时发送时生效。</p>
+                <p className="body-copy">先选择你想覆盖的主题，再回答每个主题下的关键词问卷。最多选择 {MAX_SELECTED_TOPICS} 个主题。</p>
               </div>
 
               <div className="preference-block">
                 <span className="field-label">主题选择</span>
-                <div className="segmented-grid" role="group" aria-label="主题选择">
-                  {TOPIC_OPTIONS.map((option) => (
+                <div className="topic-choice-grid" role="group" aria-label="主题选择">
+                  {BRIEF_TOPICS.map((topic) => {
+                    const isSelected = selectedTopicKeys.includes(topic.key);
+                    const wouldExceedLimit = !isSelected && selectedTopicKeys.length >= MAX_SELECTED_TOPICS;
+
+                    return (
                     <button
-                      key={option.value}
-                      className="segment-button state-transition"
-                      data-active={preferences.topicPreset === option.value}
+                      key={topic.key}
+                      className="topic-choice-button state-transition"
+                      data-active={isSelected}
+                      disabled={wouldExceedLimit}
                       type="button"
-                      onClick={() =>
-                        setPreferences((current) => ({
-                          ...current,
-                          topicPreset: option.value,
-                        }))
-                      }
+                      aria-pressed={isSelected}
+                      onClick={() => toggleTopic(topic.key)}
                     >
-                      {option.label}
+                      <strong>{topic.title}</strong>
+                      <span>{topic.description}</span>
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
+                <p className="helper-text">已选择 {selectedTopicKeys.length} / {MAX_SELECTED_TOPICS} 个主题，可自由搭配。</p>
               </div>
+
+              {selectedTopics.length > 0 ? (
+                <div className="preference-block">
+                  <span className="field-label">主题问卷</span>
+                  <div className="questionnaire-list">
+                    {selectedTopics.map((topic) => (
+                      <section className="questionnaire-card" key={topic.key}>
+                        <div>
+                          <h3>{topic.title}</h3>
+                          <p>{topic.description}</p>
+                        </div>
+                        <div className="keyword-chip-grid" role="group" aria-label={`${topic.title}关键词`}>
+                          {topic.keywordSuggestions.map((keyword) => (
+                            <button
+                              key={`${topic.key}-${keyword}`}
+                              className="keyword-chip state-transition"
+                              data-active={includeKeywordSet.has(keyword)}
+                              type="button"
+                              aria-pressed={includeKeywordSet.has(keyword)}
+                              onClick={() => toggleIncludeKeyword(keyword)}
+                            >
+                              {keyword}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="custom-keyword-row">
+                          <input
+                            className="text-input state-transition"
+                            value={customKeywordDrafts[topic.key] ?? ""}
+                            onChange={(event) =>
+                              setCustomKeywordDrafts((current) => ({
+                                ...current,
+                                [topic.key]: event.target.value,
+                              }))
+                            }
+                            placeholder={`自定义${topic.title}关键词`}
+                          />
+                          <button className="secondary-button state-transition" type="button" onClick={() => addCustomKeywords(topic.key)}>
+                            加入
+                          </button>
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
 
               <div className="preference-block">
                 <span className="field-label">内容风格</span>
@@ -545,7 +610,7 @@ export function BriefingConsole({
 
               <div className="preference-grid">
                 <label className="stack-sm" htmlFor="include-keywords">
-                  <span className="field-label">希望多看的关键词</span>
+                  <span className="field-label">已选关注关键词</span>
                   <textarea
                     id="include-keywords"
                     className="text-input textarea-input state-transition"
@@ -556,7 +621,7 @@ export function BriefingConsole({
                         includeKeywords: event.target.value,
                       }))
                     }
-                    placeholder="例如：OpenAI，英伟达，利率，阿森纳"
+                    placeholder="例如：OpenAI，英伟达，签证，睡眠，巴塞罗那"
                     rows={3}
                   />
                 </label>
@@ -717,6 +782,53 @@ export function BriefingConsole({
       </main>
     </div>
   );
+
+  function toggleTopic(topicKey: string) {
+    setPreferences((current) => {
+      const currentKeys = decodeTopicPreset(current.topicPreset);
+      const isSelected = currentKeys.includes(topicKey);
+      const nextKeys = isSelected
+        ? currentKeys.filter((key) => key !== topicKey)
+        : [...currentKeys, topicKey].slice(0, MAX_SELECTED_TOPICS);
+
+      return {
+        ...current,
+        topicPreset: encodeTopicPreset(nextKeys),
+      };
+    });
+  }
+
+  function toggleIncludeKeyword(keyword: string) {
+    setPreferences((current) => {
+      const keywords = parseKeywordText(current.includeKeywords);
+      const nextKeywords = keywords.includes(keyword)
+        ? keywords.filter((item) => item !== keyword)
+        : [...keywords, keyword];
+
+      return {
+        ...current,
+        includeKeywords: serializeKeywords(nextKeywords),
+      };
+    });
+  }
+
+  function addCustomKeywords(topicKey: string) {
+    const draft = customKeywordDrafts[topicKey] ?? "";
+    const customKeywords = parseKeywordText(draft);
+
+    if (customKeywords.length === 0) {
+      return;
+    }
+
+    setPreferences((current) => ({
+      ...current,
+      includeKeywords: serializeKeywords([...parseKeywordText(current.includeKeywords), ...customKeywords]),
+    }));
+    setCustomKeywordDrafts((current) => ({
+      ...current,
+      [topicKey]: "",
+    }));
+  }
 }
 
 function Detail({ label, value }: { label: string; value: string }) {
@@ -772,4 +884,18 @@ function isPending(status: SendBriefStatus) {
 
 function toApiUrl(baseUrl: string, pathname: string) {
   return `${baseUrl.replace(/\/$/, "")}${pathname}`;
+}
+
+function parseKeywordText(value: string) {
+  return value
+    .split(/[,，\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 20);
+}
+
+function serializeKeywords(keywords: string[]) {
+  return Array.from(new Set(keywords.map((keyword) => keyword.trim()).filter(Boolean)))
+    .slice(0, 20)
+    .join("，");
 }

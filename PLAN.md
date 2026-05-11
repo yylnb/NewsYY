@@ -282,8 +282,11 @@
 
 当前策略：
 
-- `topicPreset` 支持 `balanced` / `tech_focus` / `world_focus` / `football_focus`。
-- `includeKeywords` 会被追加到各栏目搜索 query，并在写作 prompt 中提高选题优先级。
+- `topicPreset` 继续复用原有字段，但现在支持 `topics:<key,key>` 形式保存多主题组合；默认仍兼容科技、全球、足球。
+- 前端主题选择已扩展为多选问卷，当前最多选择 5 个主题，包含科技、政治、全球、足球、财经、商业、健康、旅游、科学、体育、文化、教育等方向。
+- 用户选择主题后，会按每个主题展示关键词选择题，例如科技下的 OpenAI、机器人、新能源，足球下的欧冠、巴塞罗那、巴西等。
+- 每个主题都提供自定义关键词输入；最终合并到 `includeKeywords`，继续用于候选结果排序和写作 prompt 优先级。
+- `includeKeywords` 不直接追加到外部搜索 query，避免再次触发智谱搜索风控。
 - `excludeKeywords` 会先过滤搜索结果，再传入写作 prompt，避免明显不想看的内容进入晨报。
 - 偏好保存在 `User` 表上，修改后下一次手动发送或定时发送生效。
 
@@ -303,7 +306,7 @@
 
 - `contentStyle` 支持 `brief` / `deep` / `investment` / `football`。
 - 内容风格只影响写作指令，不改变 JSON schema，保证邮件模板与历史记录继续稳定。
-- `football` 风格会额外增强足球栏目搜索倾向，但仍保留科技、全球、足球三个固定栏目。
+- `football` 风格会额外增强足球栏目搜索倾向；栏目本身由用户选择的主题组合决定，JSON schema 保持稳定但栏目 key/title 可随主题变化。
 
 ## 第 6 版：产品化与运营
 

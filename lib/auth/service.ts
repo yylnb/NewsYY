@@ -3,9 +3,9 @@ import type {
   ContentStyle,
   PublicUser,
   SubscriptionStatus,
-  TopicPreset,
   UserBriefPreferences,
 } from "./types.ts";
+import { encodeTopicPreset, normalizeTopicKeys } from "../brief/topic-config.ts";
 import { hasDatabaseConnectionString } from "../brief/send-records.ts";
 import { getAuthSecret, isMockModeEnabled } from "../config/env.ts";
 import { getPrismaClient } from "../db/prisma.ts";
@@ -255,7 +255,11 @@ function normalizeBriefPreferences(input: BriefPreferencesInput): UserBriefPrefe
   };
 }
 
-function normalizeTopicPreset(value: unknown): TopicPreset {
+function normalizeTopicPreset(value: unknown) {
+  if (typeof value !== "string") {
+    return "balanced";
+  }
+
   if (
     value === "tech_focus" ||
     value === "world_focus" ||
@@ -263,6 +267,10 @@ function normalizeTopicPreset(value: unknown): TopicPreset {
     value === "balanced"
   ) {
     return value;
+  }
+
+  if (value.startsWith("topics:")) {
+    return encodeTopicPreset(normalizeTopicKeys(value.slice("topics:".length).split(",")));
   }
 
   return "balanced";
