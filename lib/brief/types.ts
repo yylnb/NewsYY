@@ -46,7 +46,7 @@ export type SearchResult = {
   publishedAt?: string;
   provider?: string;
   sourceDomain?: string;
-  freshnessStatus?: "fresh" | "stale" | "unknown";
+  freshnessStatus?: "fresh" | "inferred-fresh" | "stale" | "unknown";
 };
 
 export type SectionSearchMeta = {
@@ -54,6 +54,7 @@ export type SectionSearchMeta = {
   requestedQueries: number;
   rawCount: number;
   freshCount: number;
+  inferredFreshCount: number;
   staleDropped: number;
   undatedDropped: number;
   excludedDropped: number;

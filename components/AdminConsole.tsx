@@ -558,7 +558,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                         <span>{meta.provider}</span>
                         <strong>{meta.freshCount}</strong>
                         <p>
-                          查询 {meta.requestedQueries} 次，原始 {meta.rawCount} 条，旧闻丢弃 {meta.staleDropped} 条，无日期丢弃 {meta.undatedDropped} 条，最终 {meta.dedupedCount} 条
+                          查询 {meta.requestedQueries} 次，原始 {meta.rawCount} 条，明确新鲜 {meta.freshCount} 条，推断新鲜 {meta.inferredFreshCount} 条，旧闻丢弃 {meta.staleDropped} 条，无日期丢弃 {meta.undatedDropped} 条，最终 {meta.dedupedCount} 条
                         </p>
                       </div>
                     ))}

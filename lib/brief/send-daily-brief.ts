@@ -261,6 +261,7 @@ async function searchSectionWithFallback(section: {
     requestedQueries: 0,
     rawCount: 0,
     freshCount: 0,
+    inferredFreshCount: 0,
     staleDropped: 0,
     undatedDropped: 0,
     excludedDropped: 0,
@@ -290,8 +291,11 @@ async function searchSectionWithFallback(section: {
     }
 
     meta.rawCount += results.length;
-    const freshness = filterFreshResults(results);
+    const freshness = filterFreshResults(results, {
+      allowUndatedInference: queryConfig.recencyFilter === "oneDay",
+    });
     meta.freshCount += freshness.fresh.length;
+    meta.inferredFreshCount += freshness.inferredFreshCount;
     meta.staleDropped += freshness.staleDropped;
     meta.undatedDropped += freshness.undatedDropped;
 
@@ -401,7 +405,7 @@ function buildWritingPrompt(
 6. 语言必须符合用户选择的内容风格，但 JSON 结构保持稳定。
 7. 如果搜索结果命中排除关键词，除非该新闻对公共影响极大，否则不要选入最终晨报。
 8. 关注关键词用于提高已有候选内容的选题优先级，不代表可以脱离搜索结果编造内容。
-9. 当前是每日晨报，只能使用搜索结果中已经通过近 24 小时过滤的候选；不要补写旧闻、背景稿或无发布时间的内容。
+9. 当前是每日晨报，只能使用搜索结果中已经通过近 24 小时过滤的候选；freshnessStatus 为 "fresh" 的内容优先，"inferred-fresh" 只能在没有明确旧日期时使用；不要补写旧闻或背景稿。
 
 搜索结果：
 ${JSON.stringify(searchResults, null, 2)}
@@ -458,18 +462,33 @@ function buildSourceQueries(queryTerms: string, sources: string[]) {
     .map((source) => `site:${source} ${queryTerms}`);
 }
 
-function filterFreshResults(results: SectionSearchResults["results"]) {
+function filterFreshResults(
+  results: SectionSearchResults["results"],
+  options: {
+    allowUndatedInference: boolean;
+  },
+) {
   const now = new Date();
   const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const fresh: SectionSearchResults["results"] = [];
+  let inferredFreshCount = 0;
   let staleDropped = 0;
   let undatedDropped = 0;
 
   for (const item of results) {
-    const publishedAt = parsePublishedAt(item.publishedAt, now);
+    const textDate = extractPublishedAtFromText(`${item.title} ${item.snippet}`, now);
+    const publishedAt = parsePublishedAt(item.publishedAt, now) ?? textDate;
 
     if (!publishedAt) {
-      undatedDropped += 1;
+      if (options.allowUndatedInference && !containsExplicitOldDate(`${item.title} ${item.snippet}`, now)) {
+        inferredFreshCount += 1;
+        fresh.push({
+          ...item,
+          freshnessStatus: "inferred-fresh",
+        });
+      } else {
+        undatedDropped += 1;
+      }
       continue;
     }
 
@@ -486,6 +505,7 @@ function filterFreshResults(results: SectionSearchResults["results"]) {
 
   return {
     fresh,
+    inferredFreshCount,
     staleDropped,
     undatedDropped,
   };
@@ -524,6 +544,36 @@ function parsePublishedAt(value: string | undefined, now: Date) {
 
   const parsed = new Date(normalized);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function extractPublishedAtFromText(value: string, now: Date) {
+  const chineseDate = /(\d{4})年(\d{1,2})月(\d{1,2})日/.exec(value);
+  if (chineseDate) {
+    return createBeijingDate(Number(chineseDate[1]), Number(chineseDate[2]), Number(chineseDate[3]), 0, 0);
+  }
+
+  const isoDate = /(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(value);
+  if (isoDate) {
+    return createBeijingDate(Number(isoDate[1]), Number(isoDate[2]), Number(isoDate[3]), 0, 0);
+  }
+
+  const monthOnly = /(\d{4})年(\d{1,2})月/.exec(value) ?? /(\d{4})[-/.](\d{1,2})(?![-/.]\d)/.exec(value);
+  if (monthOnly) {
+    return createBeijingDate(Number(monthOnly[1]), Number(monthOnly[2]), 1, 0, 0);
+  }
+
+  return parsePublishedAt(value, now);
+}
+
+function containsExplicitOldDate(value: string, now: Date) {
+  const detectedDate = extractPublishedAtFromText(value, now);
+
+  if (!detectedDate) {
+    return false;
+  }
+
+  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  return detectedDate < cutoff;
 }
 
 function createBeijingDate(year: number, month: number, day: number, hour: number, minute: number) {
