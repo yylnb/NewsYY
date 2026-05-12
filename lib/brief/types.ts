@@ -46,7 +46,7 @@ export type SearchResult = {
   publishedAt?: string;
   provider?: string;
   sourceDomain?: string;
-  freshnessStatus?: "fresh" | "inferred-fresh" | "stale" | "unknown";
+  freshnessStatus?: "fresh" | "stale" | "unknown";
 };
 
 export type SectionSearchMeta = {

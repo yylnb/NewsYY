@@ -25,6 +25,11 @@ import { sendWithResend } from "../vendors/resend.ts";
 import { getBeijingDate } from "./date.ts";
 import { getDefaultTopics, getTopicsFromPreset } from "./topic-config.ts";
 import { resolveSearchProvider, searchWithConfiguredProvider } from "./search-providers.ts";
+import {
+  getPreferredSourcesForTopic,
+  getSourceDomainForSearch,
+  summarizePreferredSources,
+} from "./preferred-sources.ts";
 
 export type SendDailyBriefOptions = {
   idempotencyKey?: string;
@@ -202,10 +207,12 @@ async function searchDailyBriefSources(
       results: section.results.results,
       meta: section.results.meta,
     }))
-    .filter((section) => section.results.length > 0);
+    .filter((section) => section.results.length >= 2);
 
-  if (results.length === 0) {
-    throw new Error("近 24 小时没有拿到足够新闻，已停止生成，避免发送旧闻。");
+  const totalResults = results.reduce((count, section) => count + section.results.length, 0);
+
+  if (results.length === 0 || totalResults < 3) {
+    throw new Error("近 24 小时没有拿到足够高质量新闻，已停止生成，避免发送旧闻或单条低质量晨报。");
   }
 
   return results;
@@ -225,25 +232,28 @@ function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
     const queryTerms = `${terms}${legacyFocus}${styleFocus}`;
     const sourceQueries = buildSourceQueries(queryTerms, [
       ...(topic.suggestedSources ?? []),
-      ...parseSourceList(preferences.preferredSources),
+      ...getPreferredSourcesForTopic(preferences.preferredSources, topic.key),
     ]);
 
     return {
       key: topic.key,
       title: topic.title,
       queries: [
+        ...sourceQueries.map((query) => ({
+          query: `${date} 最近24小时 今日 最新 ${query}`,
+          recencyFilter: "oneDay",
+          directed: true,
+        })),
         {
           query: `${date} 最近24小时 今日 最新 ${queryTerms}`,
           recencyFilter: "oneDay",
+          directed: false,
         },
         {
           query: `最近24小时 今日 最新 ${queryTerms}`,
           recencyFilter: "oneDay",
+          directed: false,
         },
-        ...sourceQueries.map((query) => ({
-          query: `${date} 最近24小时 ${query}`,
-          recencyFilter: "oneDay",
-        })),
       ],
     };
   });
@@ -252,7 +262,7 @@ function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
 async function searchSectionWithFallback(section: {
   key: string;
   title: string;
-  queries: Array<{ query: string; recencyFilter?: string }>;
+  queries: Array<{ query: string; recencyFilter?: string; directed?: boolean }>;
 }, preferences: UserBriefPreferences) {
   const merged = new Map<string, SectionSearchResults["results"][number]>();
   const provider = resolveSearchProvider();
@@ -291,9 +301,7 @@ async function searchSectionWithFallback(section: {
     }
 
     meta.rawCount += results.length;
-    const freshness = filterFreshResults(results, {
-      allowUndatedInference: queryConfig.recencyFilter === "oneDay",
-    });
+    const freshness = filterFreshResults(results);
     meta.freshCount += freshness.fresh.length;
     meta.inferredFreshCount += freshness.inferredFreshCount;
     meta.staleDropped += freshness.staleDropped;
@@ -387,7 +395,7 @@ function buildWritingPrompt(
 - 排除关键词：${preferences.excludeKeywords || "无"}
 - 内容风格：${describeContentStyle(preferences.contentStyle)}
 - AI 偏好摘要：${preferences.preferenceSummary || "无"}
-- 用户定向来源：${preferences.preferredSources || "无"}
+- 用户定向来源：${summarizePreferredSources(preferences.preferredSources) || "无"}
 
 要求：
 1. 输出必须是一个 JSON object。
@@ -405,7 +413,7 @@ function buildWritingPrompt(
 6. 语言必须符合用户选择的内容风格，但 JSON 结构保持稳定。
 7. 如果搜索结果命中排除关键词，除非该新闻对公共影响极大，否则不要选入最终晨报。
 8. 关注关键词用于提高已有候选内容的选题优先级，不代表可以脱离搜索结果编造内容。
-9. 当前是每日晨报，只能使用搜索结果中已经通过近 24 小时过滤的候选；freshnessStatus 为 "fresh" 的内容优先，"inferred-fresh" 只能在没有明确旧日期时使用；不要补写旧闻或背景稿。
+9. 当前是每日晨报，只能使用 freshnessStatus 为 "fresh" 的候选；不要补写旧闻、背景稿或无发布时间的内容。
 
 搜索结果：
 ${JSON.stringify(searchResults, null, 2)}
@@ -446,28 +454,13 @@ function parseKeywordList(value: string) {
     .slice(0, 120);
 }
 
-function parseSourceList(value: string) {
-  return value
-    .split(/[,，\n]/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .map((item) => item.replace(/^https?:\/\//, "").replace(/\/.*$/, ""))
-    .filter((item) => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(item))
-    .slice(0, 10);
-}
-
 function buildSourceQueries(queryTerms: string, sources: string[]) {
-  return Array.from(new Set(sources))
-    .slice(0, 4)
+  return Array.from(new Set(sources.map(getSourceDomainForSearch).filter(Boolean)))
+    .slice(0, 8)
     .map((source) => `site:${source} ${queryTerms}`);
 }
 
-function filterFreshResults(
-  results: SectionSearchResults["results"],
-  options: {
-    allowUndatedInference: boolean;
-  },
-) {
+function filterFreshResults(results: SectionSearchResults["results"]) {
   const now = new Date();
   const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const fresh: SectionSearchResults["results"] = [];
@@ -480,19 +473,15 @@ function filterFreshResults(
     const publishedAt = parsePublishedAt(item.publishedAt, now) ?? textDate;
 
     if (!publishedAt) {
-      if (options.allowUndatedInference && !containsExplicitOldDate(`${item.title} ${item.snippet}`, now)) {
-        inferredFreshCount += 1;
-        fresh.push({
-          ...item,
-          freshnessStatus: "inferred-fresh",
-        });
-      } else {
-        undatedDropped += 1;
-      }
+      undatedDropped += 1;
       continue;
     }
 
-    if (publishedAt < cutoff || publishedAt > new Date(now.getTime() + 10 * 60 * 1000)) {
+    if (
+      publishedAt < cutoff ||
+      publishedAt > new Date(now.getTime() + 10 * 60 * 1000) ||
+      containsOldYear(`${item.title} ${item.snippet}`, now)
+    ) {
       staleDropped += 1;
       continue;
     }
@@ -565,15 +554,10 @@ function extractPublishedAtFromText(value: string, now: Date) {
   return parsePublishedAt(value, now);
 }
 
-function containsExplicitOldDate(value: string, now: Date) {
-  const detectedDate = extractPublishedAtFromText(value, now);
-
-  if (!detectedDate) {
-    return false;
-  }
-
-  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  return detectedDate < cutoff;
+function containsOldYear(value: string, now: Date) {
+  const currentYear = now.getUTCFullYear();
+  const years = value.match(/\b20\d{2}\b/g) ?? [];
+  return years.some((year) => Number(year) < currentYear);
 }
 
 function createBeijingDate(year: number, month: number, day: number, hour: number, minute: number) {

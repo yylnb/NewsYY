@@ -17,6 +17,11 @@ import {
   getTopicByKey,
   type BriefTopic,
 } from "@/lib/brief/topic-config";
+import {
+  formatPreferredSourcesForDisplay,
+  summarizePreferredSources,
+  updatePreferredSourcesForTopic,
+} from "@/lib/brief/preferred-sources";
 
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
   topicPreset: encodeTopicPreset(["tech", "world", "football"]),
@@ -41,6 +46,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
   const [stepIndex, setStepIndex] = useState(0);
   const [customKeywordDraft, setCustomKeywordDraft] = useState("");
+  const [sourceDraftByTopic, setSourceDraftByTopic] = useState<Record<string, string>>({});
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "failed">("idle");
   const [suggestionStatus, setSuggestionStatus] = useState<"idle" | "loading" | "failed">("idle");
@@ -91,6 +97,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       setUser(payload.user);
       setPreferences(payload.user.preferences);
+      setSourceDraftByTopic(createSourceDraftByTopic(payload.user.preferences.preferredSources));
       setLoadStatus("ready");
       setMessage("偏好已载入。");
     } catch (error) {
@@ -127,6 +134,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       setUser(payload.user);
       setPreferences(payload.preferences);
+      setSourceDraftByTopic(createSourceDraftByTopic(payload.preferences.preferredSources));
       setSaveStatus("idle");
       setMessage("偏好已保存，下一次发送会按这套问卷结果生成。");
     } catch (error) {
@@ -305,8 +313,26 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
               {currentTopic ? (
                 <TopicKeywordStep
                   topic={currentTopic}
+                  sourceDraft={
+                    sourceDraftByTopic[currentTopic.key] ??
+                    formatPreferredSourcesForDisplay(preferences.preferredSources, currentTopic.key)
+                  }
                   selectedKeywordSet={selectedKeywordSet}
                   customKeywordDraft={customKeywordDraft}
+                  onSourceDraftChange={(value) => {
+                    setSourceDraftByTopic((current) => ({
+                      ...current,
+                      [currentTopic.key]: value,
+                    }));
+                    setPreferences((current) => ({
+                      ...current,
+                      preferredSources: updatePreferredSourcesForTopic(
+                        current.preferredSources,
+                        currentTopic.key,
+                        value,
+                      ),
+                    }));
+                  }}
                   onToggleKeyword={toggleKeyword}
                   onDraftChange={setCustomKeywordDraft}
                   onAddCustomKeywords={addCustomKeywords}
@@ -393,19 +419,26 @@ function TopicSelectionStep({
 
 function TopicKeywordStep({
   topic,
+  sourceDraft,
   selectedKeywordSet,
   customKeywordDraft,
+  onSourceDraftChange,
   onToggleKeyword,
   onDraftChange,
   onAddCustomKeywords,
 }: {
   topic: BriefTopic;
+  sourceDraft: string;
   selectedKeywordSet: Set<string>;
   customKeywordDraft: string;
+  onSourceDraftChange: (value: string) => void;
   onToggleKeyword: (keyword: string) => void;
   onDraftChange: (value: string) => void;
   onAddCustomKeywords: () => void;
 }) {
+  const sourceRows = parseSourceDraftRows(sourceDraft);
+  const suggestedSources = topic.suggestedSources ?? [];
+
   return (
     <div className="stack-lg">
       <div className="section-heading">
@@ -444,6 +477,38 @@ function TopicKeywordStep({
         <button className="secondary-button state-transition" type="button" onClick={onAddCustomKeywords}>
           加入
         </button>
+      </div>
+      <div className="source-list-block">
+        <span className="field-label">常看的{topic.title}来源</span>
+        <div className="source-input-list">
+          {sourceRows.map((source, index) => (
+            <div className="source-input-row" key={`${topic.key}-source-${index}`}>
+              <input
+                className="text-input state-transition"
+                value={source}
+                onChange={(event) => onSourceDraftChange(updateSourceDraftRow(sourceRows, index, event.target.value))}
+                placeholder={suggestedSources[index % Math.max(suggestedSources.length, 1)] ?? "example.com"}
+              />
+              <button
+                className="icon-button state-transition"
+                type="button"
+                aria-label={`删除第 ${index + 1} 条${topic.title}来源`}
+                onClick={() => onSourceDraftChange(removeSourceDraftRow(sourceRows, index))}
+                disabled={sourceRows.length === 1 && !sourceRows[0]}
+              >
+                删除
+              </button>
+            </div>
+          ))}
+        </div>
+        <button
+          className="secondary-button source-add-button state-transition"
+          type="button"
+          onClick={() => onSourceDraftChange([...sourceRows, ""].join("\n"))}
+        >
+          + 添加来源
+        </button>
+        <span className="helper-text">这些来源只会用于“{topic.title}”主题，不会混到其它主题的搜索里。</span>
       </div>
     </div>
   );
@@ -484,6 +549,7 @@ function FinalStep({
       <div className="preference-review-grid">
         <Detail label="主题" value={selectedTopics.map((topic) => topic.title).join("，")} />
         <Detail label="关键词" value={preferences.includeKeywords || "未选择"} />
+        <Detail label="定向来源" value={summarizePreferredSources(preferences.preferredSources) || "未设置"} />
       </div>
       <div className="preference-block">
         <span className="field-label">内容风格</span>
@@ -559,22 +625,6 @@ function FinalStep({
           rows={3}
         />
       </label>
-      <label className="stack-sm" htmlFor="preferred-sources">
-        <span className="field-label">我常看的来源</span>
-        <textarea
-          id="preferred-sources"
-          className="text-input textarea-input state-transition"
-          value={preferences.preferredSources}
-          onChange={(event) =>
-            onChangePreferences((current) => ({
-              ...current,
-              preferredSources: event.target.value,
-            }))
-          }
-          placeholder="每行一个域名或 RSS，例如：uefa.com、openai.com、reuters.com"
-          rows={4}
-        />
-      </label>
       <label className="stack-sm" htmlFor="exclude-keywords">
         <span className="field-label">不想看到的关键词</span>
         <textarea
@@ -624,6 +674,26 @@ function serializeKeywords(keywords: string[]) {
   return Array.from(new Set(keywords.map((keyword) => keyword.trim()).filter(Boolean)))
     .slice(0, 120)
     .join("，");
+}
+
+function parseSourceDraftRows(value: string) {
+  const rows = value.split("\n");
+  return rows.length > 0 ? rows : [""];
+}
+
+function updateSourceDraftRow(rows: string[], index: number, value: string) {
+  return rows.map((row, rowIndex) => (rowIndex === index ? value : row)).join("\n");
+}
+
+function removeSourceDraftRow(rows: string[], index: number) {
+  const nextRows = rows.filter((_, rowIndex) => rowIndex !== index);
+  return (nextRows.length > 0 ? nextRows : [""]).join("\n");
+}
+
+function createSourceDraftByTopic(value: string) {
+  return Object.fromEntries(
+    BRIEF_TOPICS.map((topic) => [topic.key, formatPreferredSourcesForDisplay(value, topic.key)]),
+  );
 }
 
 function toApiUrl(baseUrl: string, pathname: string) {

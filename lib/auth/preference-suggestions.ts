@@ -2,6 +2,7 @@ import type { UserBriefPreferences } from "./types.ts";
 import { isMockModeEnabled } from "../config/env.ts";
 import { generateWithDeepSeek } from "../vendors/deepseek.ts";
 import { getTopicsFromPreset } from "../brief/topic-config.ts";
+import { summarizePreferredSources } from "../brief/preferred-sources.ts";
 
 type SuggestionPayload = {
   keywords?: unknown;
@@ -31,7 +32,7 @@ export async function suggestPreferenceExpansion(preferences: UserBriefPreferenc
 
 用户主题：${topicTitles}
 已选关键词：${preferences.includeKeywords || "无"}
-用户自定义来源：${preferences.preferredSources || "无"}
+用户自定义来源：${summarizePreferredSources(preferences.preferredSources) || "无"}
 
 输出 JSON：
 {

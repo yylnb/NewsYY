@@ -6,6 +6,7 @@ import type {
   UserBriefPreferences,
 } from "./types.ts";
 import { encodeTopicPreset, normalizeTopicKeys } from "../brief/topic-config.ts";
+import { normalizePreferredSourcesValue } from "../brief/preferred-sources.ts";
 import { hasDatabaseConnectionString } from "../brief/send-records.ts";
 import { getAuthSecret, isMockModeEnabled } from "../config/env.ts";
 import { getPrismaClient } from "../db/prisma.ts";
@@ -371,17 +372,7 @@ function normalizeLongText(value: unknown, maxLength: number) {
 }
 
 function normalizePreferredSources(value: unknown) {
-  if (typeof value !== "string") {
-    return "";
-  }
-
-  return value
-    .split(/[,，\n]/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .slice(0, 40)
-    .join("\n")
-    .slice(0, 2400);
+  return normalizePreferredSourcesValue(value);
 }
 
 function readBearerToken(authHeader: string | undefined) {
