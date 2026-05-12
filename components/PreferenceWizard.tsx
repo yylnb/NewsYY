@@ -22,6 +22,7 @@ import {
   summarizePreferredSources,
   updatePreferredSourcesForTopic,
 } from "@/lib/brief/preferred-sources";
+import { getTopicKeywordLabel } from "@/lib/brief/keyword-source-config";
 
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
   topicPreset: encodeTopicPreset(["tech", "world", "football"]),
@@ -451,18 +452,22 @@ function TopicKeywordStep({
           <section className="keyword-group-card" key={`${topic.key}-${group.title}`}>
             <h3>{group.title}</h3>
             <div className="keyword-chip-grid" role="group" aria-label={`${topic.title}-${group.title}`}>
-              {group.keywords.map((keyword) => (
-                <button
-                  key={`${topic.key}-${group.title}-${keyword}`}
-                  className="keyword-chip state-transition"
-                  data-active={selectedKeywordSet.has(keyword)}
-                  type="button"
-                  aria-pressed={selectedKeywordSet.has(keyword)}
-                  onClick={() => onToggleKeyword(keyword)}
-                >
-                  {keyword}
-                </button>
-              ))}
+              {group.keywords.map((keyword) => {
+                const keywordLabel = getTopicKeywordLabel(keyword);
+
+                return (
+                  <button
+                    key={`${topic.key}-${group.title}-${keywordLabel}`}
+                    className="keyword-chip state-transition"
+                    data-active={selectedKeywordSet.has(keywordLabel)}
+                    type="button"
+                    aria-pressed={selectedKeywordSet.has(keywordLabel)}
+                    onClick={() => onToggleKeyword(keywordLabel)}
+                  >
+                    {keywordLabel}
+                  </button>
+                );
+              })}
             </div>
           </section>
         ))}

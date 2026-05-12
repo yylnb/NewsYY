@@ -25,6 +25,7 @@ import { sendWithResend } from "../vendors/resend.ts";
 import { getBeijingDate } from "./date.ts";
 import { getDefaultTopics, getTopicsFromPreset } from "./topic-config.ts";
 import { resolveSearchProvider, searchWithConfiguredProvider } from "./search-providers.ts";
+import { matchImplicitSourcesForTopic } from "./keyword-source-config.ts";
 import {
   getPreferredSourcesForTopic,
   getSourceDomainForSearch,
@@ -47,6 +48,13 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
   promptAssistEnabled: false,
   preferenceSummary: "",
   preferredSources: "",
+};
+
+type SearchQueryConfig = {
+  query: string;
+  recencyFilter?: string;
+  directed?: boolean;
+  sourceLayer?: "user" | "implicit" | "topic" | "fallback";
 };
 
 export function createRunId() {
@@ -221,6 +229,7 @@ async function searchDailyBriefSources(
 function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
   const selectedTopics = getTopicsFromPreset(preferences.topicPreset);
   const topics = selectedTopics.length > 0 ? selectedTopics : getDefaultTopics();
+  const selectedKeywords = parseKeywordList(preferences.includeKeywords);
 
   return topics.map((topic) => {
     const terms = topic.searchTerms.join(" ");
@@ -230,31 +239,57 @@ function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
         ? " 五大联赛 欧冠 转会 国家队"
         : "";
     const queryTerms = `${terms}${legacyFocus}${styleFocus}`;
-    const sourceQueries = buildSourceQueries(queryTerms, [
-      ...(topic.suggestedSources ?? []),
-      ...getPreferredSourcesForTopic(preferences.preferredSources, topic.key),
-    ]);
+    const userDirectedSources = getPreferredSourcesForTopic(preferences.preferredSources, topic.key);
+    const implicitKeywordMatches = matchImplicitSourcesForTopic(topic.key, selectedKeywords);
+    const implicitKeywordSources = Array.from(
+      new Set(
+        implicitKeywordMatches
+          .filter((match) => match.sourceType === "site")
+          .map((match) => match.value),
+      ),
+    ).slice(0, 8);
+    const topicSuggestedSources = topic.suggestedSources ?? [];
+    const sourceQueries = buildLayeredSourceQueries(queryTerms, {
+      userDirectedSources,
+      implicitKeywordSources,
+      topicSuggestedSources,
+    });
+    const queries: SearchQueryConfig[] = [
+      ...sourceQueries.map((query) => ({
+        query: `${date} 最近24小时 今日 最新 ${query.query}`,
+        recencyFilter: "oneDay",
+        directed: true,
+        sourceLayer: query.layer,
+      })),
+      {
+        query: `${date} 最近24小时 今日 最新 ${queryTerms}`,
+        recencyFilter: "oneDay",
+        directed: false,
+        sourceLayer: "fallback",
+      },
+      {
+        query: `最近24小时 今日 最新 ${queryTerms}`,
+        recencyFilter: "oneDay",
+        directed: false,
+        sourceLayer: "fallback",
+      },
+    ];
 
     return {
       key: topic.key,
       title: topic.title,
-      queries: [
-        ...sourceQueries.map((query) => ({
-          query: `${date} 最近24小时 今日 最新 ${query}`,
-          recencyFilter: "oneDay",
-          directed: true,
+      metaSeed: {
+        userDirectedSourceCount: userDirectedSources.length,
+        implicitKeywordSourceCount: implicitKeywordSources.length,
+        topicSuggestedSourceCount: topicSuggestedSources.length,
+        matchedImplicitKeywords: Array.from(new Set(implicitKeywordMatches.map((match) => match.keywordLabel))),
+        matchedImplicitSources: implicitKeywordMatches.map((match) => ({
+          keywordLabel: match.keywordLabel,
+          sourceType: match.sourceType,
+          value: match.value,
         })),
-        {
-          query: `${date} 最近24小时 今日 最新 ${queryTerms}`,
-          recencyFilter: "oneDay",
-          directed: false,
-        },
-        {
-          query: `最近24小时 今日 最新 ${queryTerms}`,
-          recencyFilter: "oneDay",
-          directed: false,
-        },
-      ],
+      },
+      queries,
     };
   });
 }
@@ -262,11 +297,24 @@ function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
 async function searchSectionWithFallback(section: {
   key: string;
   title: string;
-  queries: Array<{ query: string; recencyFilter?: string; directed?: boolean }>;
+  metaSeed?: {
+    userDirectedSourceCount: number;
+    implicitKeywordSourceCount: number;
+    topicSuggestedSourceCount: number;
+    matchedImplicitKeywords: string[];
+    matchedImplicitSources: Array<{
+      keywordLabel: string;
+      sourceType: "site" | "rss";
+      value: string;
+    }>;
+  };
+  queries: SearchQueryConfig[];
 }, preferences: UserBriefPreferences) {
   const merged = new Map<string, SectionSearchResults["results"][number]>();
   const provider = resolveSearchProvider();
   const meta = {
+    sectionKey: section.key,
+    sectionTitle: section.title,
     provider,
     requestedQueries: 0,
     rawCount: 0,
@@ -276,6 +324,15 @@ async function searchSectionWithFallback(section: {
     undatedDropped: 0,
     excludedDropped: 0,
     dedupedCount: 0,
+    userDirectedSourceCount: section.metaSeed?.userDirectedSourceCount ?? 0,
+    implicitKeywordSourceCount: section.metaSeed?.implicitKeywordSourceCount ?? 0,
+    topicSuggestedSourceCount: section.metaSeed?.topicSuggestedSourceCount ?? 0,
+    userDirectedRequests: 0,
+    implicitKeywordRequests: 0,
+    topicSuggestedRequests: 0,
+    fallbackRequests: 0,
+    matchedImplicitKeywords: section.metaSeed?.matchedImplicitKeywords ?? [],
+    matchedImplicitSources: section.metaSeed?.matchedImplicitSources ?? [],
   };
   let lastError: Error | null = null;
 
@@ -284,6 +341,7 @@ async function searchSectionWithFallback(section: {
 
     try {
       meta.requestedQueries += 1;
+      incrementSourceLayerRequests(meta, queryConfig.sourceLayer);
       results = await searchWithConfiguredProvider({
         query: queryConfig.query,
         count: 10,
@@ -460,6 +518,44 @@ function buildSourceQueries(queryTerms: string, sources: string[]) {
     .map((source) => `site:${source} ${queryTerms}`);
 }
 
+function buildLayeredSourceQueries(
+  queryTerms: string,
+  input: {
+    userDirectedSources: string[];
+    implicitKeywordSources: string[];
+    topicSuggestedSources: string[];
+  },
+) {
+  const queries: Array<{ layer: "user" | "implicit" | "topic"; query: string }> = [];
+  const seenDomains = new Set<string>();
+
+  for (const [layer, sources] of [
+    ["user", input.userDirectedSources] as const,
+    ["implicit", input.implicitKeywordSources] as const,
+    ["topic", input.topicSuggestedSources] as const,
+  ]) {
+    for (const source of sources) {
+      const domain = getSourceDomainForSearch(source);
+
+      if (!domain || seenDomains.has(domain)) {
+        continue;
+      }
+
+      seenDomains.add(domain);
+      queries.push({
+        layer,
+        query: `site:${domain} ${queryTerms}`,
+      });
+
+      if (queries.length >= 16) {
+        return queries;
+      }
+    }
+  }
+
+  return queries;
+}
+
 function filterFreshResults(results: SectionSearchResults["results"]) {
   const now = new Date();
   const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
@@ -620,6 +716,33 @@ function getPreferenceMatchScore(
 
     return score + 1;
   }, 0);
+}
+
+function incrementSourceLayerRequests(
+  meta: {
+    userDirectedRequests: number;
+    implicitKeywordRequests: number;
+    topicSuggestedRequests: number;
+    fallbackRequests: number;
+  },
+  layer: "user" | "implicit" | "topic" | "fallback" | undefined,
+) {
+  if (layer === "user") {
+    meta.userDirectedRequests += 1;
+    return;
+  }
+
+  if (layer === "implicit") {
+    meta.implicitKeywordRequests += 1;
+    return;
+  }
+
+  if (layer === "topic") {
+    meta.topicSuggestedRequests += 1;
+    return;
+  }
+
+  meta.fallbackRequests += 1;
 }
 
 function describeTopicPreset(topicPreset: UserBriefPreferences["topicPreset"]) {
