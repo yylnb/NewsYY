@@ -30,6 +30,8 @@ export function getHealthChecks() {
     authSecret: envStatus.AUTH_SECRET ? "configured" : "missing",
     mockMode: isMockModeEnabled() ? "enabled" : "disabled",
     adminApiToken: isAdminApiTokenConfigured() ? "configured" : "missing",
+    searchProvider: getSearchProvider(),
+    searxng: getSearxngBaseUrl() ? "configured" : "missing",
   };
 }
 
@@ -87,6 +89,14 @@ export function getAdminApiToken() {
 
 export function isAdminApiTokenConfigured() {
   return Boolean(getAdminApiToken());
+}
+
+export function getSearchProvider() {
+  return process.env.SEARCH_PROVIDER?.trim().toLowerCase() || "zhipu";
+}
+
+export function getSearxngBaseUrl() {
+  return process.env.SEARXNG_BASE_URL?.trim() ?? "";
 }
 
 export function getAuthSecret() {

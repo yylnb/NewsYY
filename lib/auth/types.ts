@@ -9,6 +9,9 @@ export type UserBriefPreferences = {
   includeKeywords: string;
   excludeKeywords: string;
   contentStyle: ContentStyle;
+  promptAssistEnabled: boolean;
+  preferenceSummary: string;
+  preferredSources: string;
 };
 
 export type PublicUser = {
@@ -17,6 +20,7 @@ export type PublicUser = {
   subscriptionStatus: SubscriptionStatus;
   unsubscribeToken: string;
   preferences: UserBriefPreferences;
+  hasPassword: boolean;
   createdAt: string;
   lastLoginAt: string | null;
 };
@@ -43,6 +47,19 @@ export type VerifyLoginCodeResponse =
       message: string;
     };
 
+export type PasswordLoginResponse = VerifyLoginCodeResponse;
+
+export type SetPasswordResponse =
+  | {
+      ok: true;
+      user: PublicUser;
+      message: string;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
 export type MeResponse =
   | {
       ok: true;
@@ -58,6 +75,17 @@ export type PreferencesResponse =
       ok: true;
       preferences: UserBriefPreferences;
       user: PublicUser;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type PreferenceSuggestionsResponse =
+  | {
+      ok: true;
+      keywords: string[];
+      preferenceSummary: string;
     }
   | {
       ok: false;

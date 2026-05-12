@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import type {
   ContentStyle,
   PublicUser,
@@ -19,6 +19,9 @@ type BriefPreferencesInput = Partial<{
   includeKeywords: unknown;
   excludeKeywords: unknown;
   contentStyle: unknown;
+  promptAssistEnabled: unknown;
+  preferenceSummary: unknown;
+  preferredSources: unknown;
 }>;
 
 export class AuthError extends Error {
@@ -132,6 +135,47 @@ export async function verifyEmailLoginCode(emailInput: string, codeInput: string
   };
 }
 
+export async function loginWithPassword(emailInput: string, passwordInput: string) {
+  ensureDatabaseConfigured();
+  const email = normalizeAndValidateEmail(emailInput);
+  const password = normalizePasswordInput(passwordInput);
+  const prisma = getPrismaClient();
+  const user = await prisma.user.findUnique({
+    where: {
+      email,
+    },
+  });
+
+  if (!user?.passwordHash) {
+    throw new AuthError("请先用验证码登录后设置密码", 401);
+  }
+
+  if (!verifyPassword(password, user.passwordHash)) {
+    throw new AuthError("邮箱或密码不正确", 401);
+  }
+
+  const token = createToken();
+  const updatedUser = await prisma.user.update({
+    where: {
+      id: user.id,
+    },
+    data: {
+      lastLoginAt: new Date(),
+      sessions: {
+        create: {
+          tokenHash: hashSecretValue(token),
+          expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+        },
+      },
+    },
+  });
+
+  return {
+    token,
+    user: toPublicUser(updatedUser),
+  };
+}
+
 export async function authenticateSession(authHeader: string | undefined) {
   ensureDatabaseConfigured();
   const token = readBearerToken(authHeader);
@@ -187,6 +231,23 @@ export async function updateUserBriefPreferences(
       id: userId,
     },
     data: preferences,
+  });
+
+  return toPublicUser(user);
+}
+
+export async function setUserPassword(userId: string, passwordInput: string) {
+  ensureDatabaseConfigured();
+  const password = normalizePasswordInput(passwordInput);
+  const prisma = getPrismaClient();
+  const user = await prisma.user.update({
+    where: {
+      id: userId,
+    },
+    data: {
+      passwordHash: hashPassword(password),
+      passwordUpdatedAt: new Date(),
+    },
   });
 
   return toPublicUser(user);
@@ -252,6 +313,9 @@ function normalizeBriefPreferences(input: BriefPreferencesInput): UserBriefPrefe
     includeKeywords: normalizeKeywordText(input.includeKeywords),
     excludeKeywords: normalizeKeywordText(input.excludeKeywords),
     contentStyle: normalizeContentStyle(input.contentStyle),
+    promptAssistEnabled: input.promptAssistEnabled === true,
+    preferenceSummary: normalizeLongText(input.preferenceSummary, 1200),
+    preferredSources: normalizePreferredSources(input.preferredSources),
   };
 }
 
@@ -293,9 +357,31 @@ function normalizeKeywordText(value: unknown) {
     .split(/[,，\n]/)
     .map((item) => item.trim())
     .filter(Boolean)
-    .slice(0, 80)
+    .slice(0, 120)
     .join("，")
-    .slice(0, 1200);
+    .slice(0, 1800);
+}
+
+function normalizeLongText(value: unknown, maxLength: number) {
+  if (typeof value !== "string") {
+    return "";
+  }
+
+  return value.trim().slice(0, maxLength);
+}
+
+function normalizePreferredSources(value: unknown) {
+  if (typeof value !== "string") {
+    return "";
+  }
+
+  return value
+    .split(/[,，\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 40)
+    .join("\n")
+    .slice(0, 2400);
 }
 
 function readBearerToken(authHeader: string | undefined) {
@@ -312,6 +398,35 @@ function createToken() {
 
 function hashSecretValue(value: string) {
   return createHash("sha256").update(`${value}:${getAuthSecret()}`).digest("hex");
+}
+
+function normalizePasswordInput(value: string) {
+  const password = value.trim();
+
+  if (password.length < 8 || password.length > 128) {
+    throw new AuthError("密码长度需要在 8 到 128 个字符之间");
+  }
+
+  return password;
+}
+
+function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  const hash = scryptSync(`${password}:${getAuthSecret()}`, salt, 64).toString("hex");
+  return `scrypt:${salt}:${hash}`;
+}
+
+function verifyPassword(password: string, storedHash: string) {
+  const [, salt, expectedHash] = storedHash.split(":");
+
+  if (!salt || !expectedHash) {
+    return false;
+  }
+
+  const expected = Buffer.from(expectedHash, "hex");
+  const actual = scryptSync(`${password}:${getAuthSecret()}`, salt, expected.length);
+
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
 async function sendLoginCodeEmail(email: string, code: string) {
@@ -349,6 +464,10 @@ function toPublicUser(user: {
   includeKeywords?: string | null;
   excludeKeywords?: string | null;
   contentStyle?: string;
+  promptAssistEnabled?: boolean;
+  preferenceSummary?: string | null;
+  preferredSources?: string | null;
+  passwordHash?: string | null;
   createdAt: Date;
   lastLoginAt: Date | null;
 }): PublicUser {
@@ -357,6 +476,9 @@ function toPublicUser(user: {
     includeKeywords: user.includeKeywords ?? "",
     excludeKeywords: user.excludeKeywords ?? "",
     contentStyle: user.contentStyle,
+    promptAssistEnabled: user.promptAssistEnabled ?? false,
+    preferenceSummary: user.preferenceSummary ?? "",
+    preferredSources: user.preferredSources ?? "",
   });
 
   return {
@@ -365,6 +487,7 @@ function toPublicUser(user: {
     subscriptionStatus: user.subscriptionStatus === "paused" ? "paused" : "active",
     unsubscribeToken: user.unsubscribeToken,
     preferences,
+    hasPassword: Boolean(user.passwordHash),
     createdAt: user.createdAt.toISOString(),
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
   };

@@ -549,6 +549,23 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 </p>
               ) : null}
 
+              {selectedRecord?.searchMeta?.length ? (
+                <section className="stack-sm">
+                  <h3 className="section-title">搜索质量</h3>
+                  <div className="metrics-grid">
+                    {selectedRecord.searchMeta.map((meta, index) => (
+                      <div className="metric-card" key={`${meta.provider}-${index}`}>
+                        <span>{meta.provider}</span>
+                        <strong>{meta.freshCount}</strong>
+                        <p>
+                          查询 {meta.requestedQueries} 次，原始 {meta.rawCount} 条，旧闻丢弃 {meta.staleDropped} 条，无日期丢弃 {meta.undatedDropped} 条，最终 {meta.dedupedCount} 条
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
               {selectedRecord?.brief ? (
                 <article className="stack-md admin-brief-preview">
                   <div className="stack-sm">

@@ -3,6 +3,7 @@ import type {
   DailyBrief,
   SendBriefErrorResponse,
   SendBriefSuccessResponse,
+  SectionSearchMeta,
   SendRecordDetail,
   SendRecordSummary,
 } from "./types.ts";
@@ -37,6 +38,12 @@ export async function createSendRecord(runId: string, recipientEmail: string, us
 export async function markGenerationStarted(runId: string) {
   await updateSendRecord(runId, {
     generationStatus: "running",
+  });
+}
+
+export async function markSearchCompleted(runId: string, searchMeta: SectionSearchMeta[]) {
+  await updateSendRecord(runId, {
+    searchMetaJson: searchMeta,
   });
 }
 
@@ -193,6 +200,7 @@ export async function getSendRecord(runId: string): Promise<SendRecordDetail | n
     requestedAt: record.requestedAt.toISOString(),
     completedAt: record.completedAt?.toISOString() ?? null,
     brief: isDailyBrief(record.briefJson) ? record.briefJson : null,
+    searchMeta: isSearchMetaList(record.searchMetaJson) ? record.searchMetaJson : null,
   };
 }
 
@@ -250,4 +258,8 @@ function isDailyBrief(value: unknown): value is DailyBrief {
       "title" in value &&
       "sections" in value,
   );
+}
+
+function isSearchMetaList(value: unknown): value is SectionSearchMeta[] {
+  return Array.isArray(value);
 }

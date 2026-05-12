@@ -2,7 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import type { MeResponse, PreferencesResponse, PublicUser, UserBriefPreferences } from "@/lib/auth/types";
+import type {
+  MeResponse,
+  PreferenceSuggestionsResponse,
+  PreferencesResponse,
+  PublicUser,
+  UserBriefPreferences,
+} from "@/lib/auth/types";
 import {
   BRIEF_TOPICS,
   MAX_SELECTED_TOPICS,
@@ -17,6 +23,9 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
   includeKeywords: "",
   excludeKeywords: "",
   contentStyle: "brief",
+  promptAssistEnabled: false,
+  preferenceSummary: "",
+  preferredSources: "",
 };
 
 const STYLE_OPTIONS = [
@@ -34,6 +43,9 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [customKeywordDraft, setCustomKeywordDraft] = useState("");
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "failed">("idle");
+  const [suggestionStatus, setSuggestionStatus] = useState<"idle" | "loading" | "failed">("idle");
+  const [suggestedKeywords, setSuggestedKeywords] = useState<string[]>([]);
+  const [suggestedSummary, setSuggestedSummary] = useState("");
   const [message, setMessage] = useState("正在读取登录状态。");
 
   useEffect(() => {
@@ -121,6 +133,50 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
       setSaveStatus("failed");
       setMessage(error instanceof Error ? error.message : "偏好保存失败");
     }
+  }
+
+  async function requestPreferenceSuggestions() {
+    if (!authToken || !user) {
+      return;
+    }
+
+    setSuggestionStatus("loading");
+    setMessage("");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/preferences/suggestions"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(preferences),
+      });
+      const payload = (await response.json()) as PreferenceSuggestionsResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setSuggestedKeywords(payload.keywords);
+      setSuggestedSummary(payload.preferenceSummary);
+      setSuggestionStatus("idle");
+      setMessage("AI 已生成建议，确认后可以应用到偏好。");
+    } catch (error) {
+      setSuggestionStatus("failed");
+      setMessage(error instanceof Error ? error.message : "AI 偏好建议生成失败");
+    }
+  }
+
+  function applyPreferenceSuggestions() {
+    setPreferences((current) => ({
+      ...current,
+      includeKeywords: serializeKeywords([...parseKeywordText(current.includeKeywords), ...suggestedKeywords]),
+      preferenceSummary: suggestedSummary,
+    }));
+    setSuggestedKeywords([]);
+    setSuggestedSummary("");
+    setMessage("AI 建议已应用到关键词和偏好摘要。");
   }
 
   function toggleTopic(topicKey: string) {
@@ -262,8 +318,13 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
                   preferences={preferences}
                   selectedTopics={selectedTopics}
                   saveStatus={saveStatus}
+                  suggestionStatus={suggestionStatus}
                   message={message}
+                  suggestedKeywords={suggestedKeywords}
+                  suggestedSummary={suggestedSummary}
                   onChangePreferences={setPreferences}
+                  onRequestSuggestions={requestPreferenceSuggestions}
+                  onApplySuggestions={applyPreferenceSuggestions}
                   onSave={savePreferences}
                 />
               ) : null}
@@ -392,15 +453,25 @@ function FinalStep({
   preferences,
   selectedTopics,
   saveStatus,
+  suggestionStatus,
   message,
+  suggestedKeywords,
+  suggestedSummary,
   onChangePreferences,
+  onRequestSuggestions,
+  onApplySuggestions,
   onSave,
 }: {
   preferences: UserBriefPreferences;
   selectedTopics: BriefTopic[];
   saveStatus: "idle" | "saving" | "failed";
+  suggestionStatus: "idle" | "loading" | "failed";
   message: string;
+  suggestedKeywords: string[];
+  suggestedSummary: string;
   onChangePreferences: Dispatch<SetStateAction<UserBriefPreferences>>;
+  onRequestSuggestions: () => void;
+  onApplySuggestions: () => void;
   onSave: () => void;
 }) {
   return (
@@ -436,6 +507,74 @@ function FinalStep({
           ))}
         </div>
       </div>
+      <div className="preference-block">
+        <span className="field-label">AI 细化偏好</span>
+        <div className="preference-ai-box">
+          <button
+            className="topic-choice-button state-transition"
+            data-active={preferences.promptAssistEnabled}
+            type="button"
+            onClick={() =>
+              onChangePreferences((current) => ({
+                ...current,
+                promptAssistEnabled: !current.promptAssistEnabled,
+              }))
+            }
+          >
+            <strong>AI 帮我细化偏好</strong>
+            <span>根据已选主题和关键词生成建议词，确认后才会应用。</span>
+          </button>
+          <button
+            className="secondary-button state-transition"
+            type="button"
+            onClick={onRequestSuggestions}
+            disabled={!preferences.promptAssistEnabled || suggestionStatus === "loading"}
+          >
+            {suggestionStatus === "loading" ? "生成中" : "生成建议"}
+          </button>
+        </div>
+        {suggestedKeywords.length > 0 || suggestedSummary ? (
+          <div className="suggestion-review">
+            <Detail label="建议关键词" value={suggestedKeywords.join("，") || "无"} />
+            <Detail label="偏好摘要" value={suggestedSummary || "无"} />
+            <button className="primary-button state-transition" type="button" onClick={onApplySuggestions}>
+              应用 AI 建议
+            </button>
+          </div>
+        ) : null}
+      </div>
+      <label className="stack-sm" htmlFor="preference-summary">
+        <span className="field-label">偏好摘要</span>
+        <textarea
+          id="preference-summary"
+          className="text-input textarea-input state-transition"
+          value={preferences.preferenceSummary}
+          onChange={(event) =>
+            onChangePreferences((current) => ({
+              ...current,
+              preferenceSummary: event.target.value,
+            }))
+          }
+          placeholder="例如：优先看近 24 小时内对行业和日常判断有影响的变化"
+          rows={3}
+        />
+      </label>
+      <label className="stack-sm" htmlFor="preferred-sources">
+        <span className="field-label">我常看的来源</span>
+        <textarea
+          id="preferred-sources"
+          className="text-input textarea-input state-transition"
+          value={preferences.preferredSources}
+          onChange={(event) =>
+            onChangePreferences((current) => ({
+              ...current,
+              preferredSources: event.target.value,
+            }))
+          }
+          placeholder="每行一个域名或 RSS，例如：uefa.com、openai.com、reuters.com"
+          rows={4}
+        />
+      </label>
       <label className="stack-sm" htmlFor="exclude-keywords">
         <span className="field-label">不想看到的关键词</span>
         <textarea
@@ -478,12 +617,12 @@ function parseKeywordText(value: string) {
     .split(/[,，\n]/)
     .map((item) => item.trim())
     .filter(Boolean)
-    .slice(0, 80);
+    .slice(0, 120);
 }
 
 function serializeKeywords(keywords: string[]) {
   return Array.from(new Set(keywords.map((keyword) => keyword.trim()).filter(Boolean)))
-    .slice(0, 80)
+    .slice(0, 120)
     .join("，");
 }
 

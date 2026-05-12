@@ -13,6 +13,7 @@ import {
   createSendRecord,
   markGenerationStarted,
   markGenerationSucceeded,
+  markSearchCompleted,
   markSendFailed,
   markSendingStarted,
   markSendSucceeded,
@@ -21,9 +22,9 @@ import { isMockModeEnabled } from "../config/env.ts";
 import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
 import { generateWithDeepSeek } from "../vendors/deepseek.ts";
 import { sendWithResend } from "../vendors/resend.ts";
-import { searchWithZhipuRequest } from "../vendors/zhipu-search.ts";
 import { getBeijingDate } from "./date.ts";
 import { getDefaultTopics, getTopicsFromPreset } from "./topic-config.ts";
+import { resolveSearchProvider, searchWithConfiguredProvider } from "./search-providers.ts";
 
 export type SendDailyBriefOptions = {
   idempotencyKey?: string;
@@ -38,6 +39,9 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
   includeKeywords: "",
   excludeKeywords: "",
   contentStyle: "brief",
+  promptAssistEnabled: false,
+  preferenceSummary: "",
+  preferredSources: "",
 };
 
 export function createRunId() {
@@ -83,6 +87,7 @@ export async function sendDailyBrief(
       "智谱搜索失败",
       () => searchDailyBriefSources(date, options.preferences),
     );
+    await markSearchCompleted(runId, searchResults.flatMap((section) => (section.meta ? [section.meta] : [])));
 
     await markGenerationStarted(runId);
     const brief = await withFailureMapping(
@@ -183,7 +188,7 @@ async function searchDailyBriefSources(
 ): Promise<SectionSearchResults[]> {
   const preferences = resolvePreferences(preferencesInput);
   const queries = buildSearchQueries(date, preferences);
-  const results = await Promise.all(
+  const allResults = await Promise.all(
     queries.map(async (section) => ({
       key: section.key,
       title: section.title,
@@ -191,11 +196,16 @@ async function searchDailyBriefSources(
       results: await searchSectionWithFallback(section, preferences),
     })),
   );
+  const results = allResults
+    .map((section) => ({
+      ...section,
+      results: section.results.results,
+      meta: section.results.meta,
+    }))
+    .filter((section) => section.results.length > 0);
 
-  for (const section of results) {
-    if (section.results.length === 0) {
-      throw new Error(`${section.title} 栏目没有拿到任何搜索结果`);
-    }
+  if (results.length === 0) {
+    throw new Error("近 24 小时没有拿到足够新闻，已停止生成，避免发送旧闻。");
   }
 
   return results;
@@ -213,23 +223,27 @@ function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
         ? " 五大联赛 欧冠 转会 国家队"
         : "";
     const queryTerms = `${terms}${legacyFocus}${styleFocus}`;
+    const sourceQueries = buildSourceQueries(queryTerms, [
+      ...(topic.suggestedSources ?? []),
+      ...parseSourceList(preferences.preferredSources),
+    ]);
 
     return {
       key: topic.key,
       title: topic.title,
       queries: [
         {
-          query: `${date} 最近24小时 ${queryTerms}`,
+          query: `${date} 最近24小时 今日 最新 ${queryTerms}`,
           recencyFilter: "oneDay",
         },
         {
-          query: `最近24小时 ${queryTerms}`,
+          query: `最近24小时 今日 最新 ${queryTerms}`,
           recencyFilter: "oneDay",
         },
-        {
-          query: queryTerms,
-          recencyFilter: undefined,
-        },
+        ...sourceQueries.map((query) => ({
+          query: `${date} 最近24小时 ${query}`,
+          recencyFilter: "oneDay",
+        })),
       ],
     };
   });
@@ -241,13 +255,25 @@ async function searchSectionWithFallback(section: {
   queries: Array<{ query: string; recencyFilter?: string }>;
 }, preferences: UserBriefPreferences) {
   const merged = new Map<string, SectionSearchResults["results"][number]>();
+  const provider = resolveSearchProvider();
+  const meta = {
+    provider,
+    requestedQueries: 0,
+    rawCount: 0,
+    freshCount: 0,
+    staleDropped: 0,
+    undatedDropped: 0,
+    excludedDropped: 0,
+    dedupedCount: 0,
+  };
   let lastError: Error | null = null;
 
   for (const queryConfig of section.queries) {
     let results: SectionSearchResults["results"];
 
     try {
-      results = await searchWithZhipuRequest({
+      meta.requestedQueries += 1;
+      results = await searchWithConfiguredProvider({
         query: queryConfig.query,
         count: 10,
         recencyFilter: queryConfig.recencyFilter,
@@ -263,13 +289,20 @@ async function searchSectionWithFallback(section: {
       continue;
     }
 
-    for (const item of results) {
+    meta.rawCount += results.length;
+    const freshness = filterFreshResults(results);
+    meta.freshCount += freshness.fresh.length;
+    meta.staleDropped += freshness.staleDropped;
+    meta.undatedDropped += freshness.undatedDropped;
+
+    for (const item of freshness.fresh) {
       if (isExcludedByPreferences(item, preferences)) {
+        meta.excludedDropped += 1;
         continue;
       }
 
       const dedupeKey = item.url || item.title;
-      if (!merged.has(dedupeKey)) {
+      if (!merged.has(dedupeKey) && !hasSimilarTitle(merged, item.title)) {
         merged.set(dedupeKey, item);
       }
     }
@@ -283,7 +316,13 @@ async function searchSectionWithFallback(section: {
     throw lastError;
   }
 
-  return rankResultsByPreferences(Array.from(merged.values()), preferences).slice(0, 5);
+  const rankedResults = rankResultsByPreferences(Array.from(merged.values()), preferences).slice(0, 5);
+  meta.dedupedCount = rankedResults.length;
+
+  return {
+    results: rankedResults,
+    meta,
+  };
 }
 
 async function generateDailyBrief(
@@ -306,7 +345,7 @@ async function generateDailyBrief(
   ]);
 
   const parsed = parseBriefJson(runId, rawText);
-  return validateDailyBrief(runId, parsed, preferences);
+  return validateDailyBrief(runId, parsed, searchResults);
 }
 
 function buildWritingPrompt(
@@ -314,11 +353,14 @@ function buildWritingPrompt(
   searchResults: SectionSearchResults[],
   preferences: UserBriefPreferences,
 ) {
-  const selectedTopics = getTopicsFromPreset(preferences.topicPreset);
-  const topicTitles = selectedTopics.map((topic) => topic.title).join("、");
-  const sectionSchema = selectedTopics.map((topic) => ({
-    key: topic.key,
-    title: topic.title,
+  const availableSections = searchResults.map((section) => ({
+    key: section.key,
+    title: section.title,
+  }));
+  const topicTitles = availableSections.map((section) => section.title).join("、");
+  const sectionSchema = availableSections.map((section) => ({
+    key: section.key,
+    title: section.title,
     items: [
       {
         title: "新闻标题",
@@ -340,6 +382,8 @@ function buildWritingPrompt(
 - 关注关键词：${preferences.includeKeywords || "无"}
 - 排除关键词：${preferences.excludeKeywords || "无"}
 - 内容风格：${describeContentStyle(preferences.contentStyle)}
+- AI 偏好摘要：${preferences.preferenceSummary || "无"}
+- 用户定向来源：${preferences.preferredSources || "无"}
 
 要求：
 1. 输出必须是一个 JSON object。
@@ -357,6 +401,7 @@ function buildWritingPrompt(
 6. 语言必须符合用户选择的内容风格，但 JSON 结构保持稳定。
 7. 如果搜索结果命中排除关键词，除非该新闻对公共影响极大，否则不要选入最终晨报。
 8. 关注关键词用于提高已有候选内容的选题优先级，不代表可以脱离搜索结果编造内容。
+9. 当前是每日晨报，只能使用搜索结果中已经通过近 24 小时过滤的候选；不要补写旧闻、背景稿或无发布时间的内容。
 
 搜索结果：
 ${JSON.stringify(searchResults, null, 2)}
@@ -369,6 +414,9 @@ function resolvePreferences(input: UserBriefPreferences | undefined): UserBriefP
     includeKeywords: input?.includeKeywords?.trim() ?? "",
     excludeKeywords: input?.excludeKeywords?.trim() ?? "",
     contentStyle: input?.contentStyle ?? DEFAULT_PREFERENCES.contentStyle,
+    promptAssistEnabled: input?.promptAssistEnabled ?? DEFAULT_PREFERENCES.promptAssistEnabled,
+    preferenceSummary: input?.preferenceSummary?.trim() ?? "",
+    preferredSources: input?.preferredSources?.trim() ?? "",
   };
 }
 
@@ -391,7 +439,116 @@ function parseKeywordList(value: string) {
     .split(/[,，\n]/)
     .map((item) => item.trim())
     .filter(Boolean)
-    .slice(0, 80);
+    .slice(0, 120);
+}
+
+function parseSourceList(value: string) {
+  return value
+    .split(/[,，\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => item.replace(/^https?:\/\//, "").replace(/\/.*$/, ""))
+    .filter((item) => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(item))
+    .slice(0, 10);
+}
+
+function buildSourceQueries(queryTerms: string, sources: string[]) {
+  return Array.from(new Set(sources))
+    .slice(0, 4)
+    .map((source) => `site:${source} ${queryTerms}`);
+}
+
+function filterFreshResults(results: SectionSearchResults["results"]) {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const fresh: SectionSearchResults["results"] = [];
+  let staleDropped = 0;
+  let undatedDropped = 0;
+
+  for (const item of results) {
+    const publishedAt = parsePublishedAt(item.publishedAt, now);
+
+    if (!publishedAt) {
+      undatedDropped += 1;
+      continue;
+    }
+
+    if (publishedAt < cutoff || publishedAt > new Date(now.getTime() + 10 * 60 * 1000)) {
+      staleDropped += 1;
+      continue;
+    }
+
+    fresh.push({
+      ...item,
+      freshnessStatus: "fresh",
+    });
+  }
+
+  return {
+    fresh,
+    staleDropped,
+    undatedDropped,
+  };
+}
+
+function parsePublishedAt(value: string | undefined, now: Date) {
+  if (!value) {
+    return null;
+  }
+
+  const normalized = value.trim();
+  const relativeMatch = /^(\d+)\s*(分钟|小时|天|分|时|日)前$/.exec(normalized);
+
+  if (relativeMatch) {
+    const amount = Number(relativeMatch[1]);
+    const unit = relativeMatch[2];
+    const multiplier = unit === "分钟" || unit === "分" ? 60 * 1000 : unit === "小时" || unit === "时" ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+    return new Date(now.getTime() - amount * multiplier);
+  }
+
+  const chineseDateTime = /^(\d{4})年(\d{1,2})月(\d{1,2})日(?:\s*(\d{1,2}):(\d{2}))?/.exec(normalized);
+  if (chineseDateTime) {
+    return createBeijingDate(
+      Number(chineseDateTime[1]),
+      Number(chineseDateTime[2]),
+      Number(chineseDateTime[3]),
+      chineseDateTime[4] ? Number(chineseDateTime[4]) : 0,
+      chineseDateTime[5] ? Number(chineseDateTime[5]) : 0,
+    );
+  }
+
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalized);
+  if (dateOnly) {
+    return createBeijingDate(Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3]), 0, 0);
+  }
+
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function createBeijingDate(year: number, month: number, day: number, hour: number, minute: number) {
+  return new Date(Date.UTC(year, month - 1, day, hour - 8, minute));
+}
+
+function hasSimilarTitle(existingItems: Map<string, SectionSearchResults["results"][number]>, title: string) {
+  const normalizedTitle = normalizeTitle(title);
+
+  for (const item of existingItems.values()) {
+    const existingTitle = normalizeTitle(item.title);
+    if (
+      normalizedTitle === existingTitle ||
+      normalizedTitle.includes(existingTitle) ||
+      existingTitle.includes(normalizedTitle)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function normalizeTitle(value: string) {
+  return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
 function rankResultsByPreferences(
@@ -496,7 +653,7 @@ function parseBriefJson(runId: string, rawText: string): unknown {
 function validateDailyBrief(
   runId: string,
   value: unknown,
-  preferences: UserBriefPreferences,
+  searchResults: SectionSearchResults[],
 ): DailyBrief {
   if (!isRecord(value)) {
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报 JSON 结构不是对象");
@@ -520,8 +677,7 @@ function validateDailyBrief(
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目数量必须在 1 到 5 个之间");
   }
 
-  const expectedTopics = getTopicsFromPreset(preferences.topicPreset);
-  const expectedKeys = expectedTopics.map((topic) => topic.key);
+  const expectedKeys = searchResults.map((section) => section.key);
   const sectionKeys = validatedSections.map((section) => section.key);
 
   if (

@@ -10,6 +10,8 @@ export type AdminHealthChecks = {
   authSecret: string;
   mockMode: string;
   adminApiToken: string;
+  searchProvider: string;
+  searxng: string;
 };
 
 export type AdminOverview = {

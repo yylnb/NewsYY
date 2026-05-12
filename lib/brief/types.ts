@@ -44,6 +44,20 @@ export type SearchResult = {
   url: string;
   sourceName?: string;
   publishedAt?: string;
+  provider?: string;
+  sourceDomain?: string;
+  freshnessStatus?: "fresh" | "stale" | "unknown";
+};
+
+export type SectionSearchMeta = {
+  provider: string;
+  requestedQueries: number;
+  rawCount: number;
+  freshCount: number;
+  staleDropped: number;
+  undatedDropped: number;
+  excludedDropped: number;
+  dedupedCount: number;
 };
 
 export type SectionSearchResults = {
@@ -51,6 +65,7 @@ export type SectionSearchResults = {
   title: DailyBriefSection["title"];
   query: string;
   results: SearchResult[];
+  meta?: SectionSearchMeta;
 };
 
 export type SendBriefSuccessResponse = {
@@ -106,4 +121,5 @@ export type SendRecordSummary = {
 
 export type SendRecordDetail = SendRecordSummary & {
   brief: DailyBrief | null;
+  searchMeta: SectionSearchMeta[] | null;
 };

@@ -19,6 +19,7 @@ model SendRecord {
   errorMessage     String?  @db.Text
   emailId          String?
   briefJson        Json?
+  searchMetaJson   Json?
   requestedAt      DateTime @default(now())
   completedAt      DateTime?
   createdAt        DateTime @default(now())
@@ -40,6 +41,11 @@ model User {
   includeKeywords  String?          @db.Text
   excludeKeywords  String?          @db.Text
   contentStyle     String           @default("brief")
+  promptAssistEnabled Boolean       @default(false)
+  preferenceSummary String?         @db.Text
+  preferredSources String?          @db.Text
+  passwordHash     String?
+  passwordUpdatedAt DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   lastLoginAt      DateTime?

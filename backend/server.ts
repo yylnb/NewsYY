@@ -11,12 +11,15 @@ import {
 import {
   AuthError,
   authenticateSession,
+  loginWithPassword,
   requestEmailLoginCode,
+  setUserPassword,
   setUserSubscriptionStatus,
   unsubscribeByToken,
   updateUserBriefPreferences,
   verifyEmailLoginCode,
 } from "../lib/auth/service.ts";
+import { suggestPreferenceExpansion } from "../lib/auth/preference-suggestions.ts";
 import type { UserBriefPreferences } from "../lib/auth/types.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import { getSendRecord, hasDatabaseConnectionString, listSendRecords } from "../lib/brief/send-records.ts";
@@ -56,6 +59,26 @@ export function createBackendServer() {
         return sendJson(response, 200, {
           ok: true,
           ...result,
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/auth/login-password") {
+        const body = (await readJsonBody(request)) as { email?: string; password?: string } | null;
+        const result = await loginWithPassword(body?.email ?? "", body?.password ?? "");
+        return sendJson(response, 200, {
+          ok: true,
+          ...result,
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/auth/set-password") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const body = (await readJsonBody(request)) as { password?: string } | null;
+        const updatedUser = await setUserPassword(user.id, body?.password ?? "");
+        return sendJson(response, 200, {
+          ok: true,
+          user: updatedUser,
+          message: "密码已设置，之后可以使用邮箱和密码登录。",
         });
       }
 
@@ -103,6 +126,19 @@ export function createBackendServer() {
           ok: true,
           preferences: updatedUser.preferences,
           user: updatedUser,
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/preferences/suggestions") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const body = (await readJsonBody(request)) as Partial<UserBriefPreferences> | null;
+        const suggestions = await suggestPreferenceExpansion({
+          ...user.preferences,
+          ...body,
+        });
+        return sendJson(response, 200, {
+          ok: true,
+          ...suggestions,
         });
       }
 

@@ -74,7 +74,18 @@ function normalizeSearchItem(item: ZhipuSearchItem): SearchResult | null {
     snippet: snippet || title,
     sourceName: readString(item, ["site_name", "source", "media", "hostname"]),
     publishedAt: readString(item, ["publish_date", "published_at", "date", "time"]),
+    provider: "zhipu",
+    sourceDomain: getDomain(url),
+    freshnessStatus: "unknown",
   };
+}
+
+function getDomain(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return undefined;
+  }
 }
 
 function readString(record: Record<string, unknown>, keys: string[]) {

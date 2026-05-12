@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
   MeResponse,
+  PasswordLoginResponse,
   PublicUser,
   RequestLoginCodeResponse,
+  SetPasswordResponse,
   UserBriefPreferences,
   VerifyLoginCodeResponse,
 } from "@/lib/auth/types";
@@ -81,6 +83,9 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
   includeKeywords: "",
   excludeKeywords: "",
   contentStyle: "brief",
+  promptAssistEnabled: false,
+  preferenceSummary: "",
+  preferredSources: "",
 };
 
 export function BriefingConsole({
@@ -101,6 +106,9 @@ export function BriefingConsole({
   const [inlineError, setInlineError] = useState("");
   const [authEmail, setAuthEmail] = useState(defaultRecipientEmail);
   const [loginCode, setLoginCode] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [authMode, setAuthMode] = useState<"code" | "password">("code");
   const [authToken, setAuthToken] = useState("");
   const [codeRequested, setCodeRequested] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
@@ -292,6 +300,71 @@ export function BriefingConsole({
     }
   }
 
+  async function loginWithPassword() {
+    setAuthStatus("loading");
+    setAuthMessage("");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/auth/login-password"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email: authEmail, password: loginPassword }),
+      });
+      const payload = (await response.json()) as PasswordLoginResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      window.localStorage.setItem("newsyy.authToken", payload.token);
+      setAuthToken(payload.token);
+      setUser(payload.user);
+      setPreferences(payload.user.preferences);
+      setRecipientEmail(payload.user.email);
+      setLoginPassword("");
+      setAuthStatus("idle");
+      setAuthMessage("密码登录成功。");
+    } catch (error) {
+      setAuthStatus("failed");
+      setAuthMessage(error instanceof Error ? error.message : "密码登录失败");
+    }
+  }
+
+  async function setPassword() {
+    if (!authToken || !user) {
+      return;
+    }
+
+    setAuthStatus("loading");
+    setAuthMessage("");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/auth/set-password"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ password: newPassword }),
+      });
+      const payload = (await response.json()) as SetPasswordResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setUser(payload.user);
+      setNewPassword("");
+      setAuthStatus("idle");
+      setAuthMessage(payload.message);
+    } catch (error) {
+      setAuthStatus("failed");
+      setAuthMessage(error instanceof Error ? error.message : "密码设置失败");
+    }
+  }
+
   async function toggleSubscription() {
     if (!authToken || !user) {
       return;
@@ -331,6 +404,8 @@ export function BriefingConsole({
     setUser(null);
     setPreferences(DEFAULT_PREFERENCES);
     setCodeRequested(false);
+    setLoginPassword("");
+    setNewPassword("");
     setAuthMessage("已退出登录。");
   }
 
@@ -379,7 +454,22 @@ export function BriefingConsole({
                 </div>
                 <h2>欢迎回来</h2>
                 <p className="body-copy">{user.email}</p>
+                <label className="stack-sm" htmlFor="new-password">
+                  <span className="field-label">{user.hasPassword ? "更新登录密码" : "设置登录密码"}</span>
+                  <input
+                    id="new-password"
+                    className="text-input state-transition"
+                    type="password"
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                    placeholder="至少 8 个字符"
+                    autoComplete="new-password"
+                  />
+                </label>
                 <div className="button-row">
+                  <button className="primary-button state-transition" type="button" onClick={setPassword} disabled={authStatus === "loading"}>
+                    {user.hasPassword ? "更新密码" : "设置密码"}
+                  </button>
                   <button className="secondary-button state-transition" type="button" onClick={toggleSubscription}>
                     {user.subscriptionStatus === "active" ? "暂停订阅" : "启用订阅"}
                   </button>
@@ -387,11 +477,32 @@ export function BriefingConsole({
                     退出
                   </button>
                 </div>
+                <p className="helper-text" data-status={authStatus === "failed" ? "error" : "idle"}>
+                  {authStatus === "loading" ? "处理中..." : authMessage}
+                </p>
               </>
             ) : (
               <>
                 <h2>用邮箱开始</h2>
-                <p className="body-copy">只需要一个邮箱。验证码通过后，你就可以保存偏好并接收晨报。</p>
+                <p className="body-copy">可以用验证码登录，也可以在设置密码后直接用密码登录。</p>
+                <div className="segmented-grid auth-mode-grid" role="group" aria-label="登录方式">
+                  <button
+                    className="segment-button state-transition"
+                    data-active={authMode === "code"}
+                    type="button"
+                    onClick={() => setAuthMode("code")}
+                  >
+                    验证码登录
+                  </button>
+                  <button
+                    className="segment-button state-transition"
+                    data-active={authMode === "password"}
+                    type="button"
+                    onClick={() => setAuthMode("password")}
+                  >
+                    密码登录
+                  </button>
+                </div>
                 <label className="stack-sm" htmlFor="auth-email">
                   <span className="field-label">邮箱</span>
                   <input
@@ -404,7 +515,7 @@ export function BriefingConsole({
                     autoComplete="email"
                   />
                 </label>
-                {codeRequested ? (
+                {authMode === "code" && codeRequested ? (
                   <label className="stack-sm" htmlFor="auth-code">
                     <span className="field-label">验证码</span>
                     <input
@@ -417,11 +528,35 @@ export function BriefingConsole({
                     />
                   </label>
                 ) : null}
+                {authMode === "password" ? (
+                  <label className="stack-sm" htmlFor="auth-password">
+                    <span className="field-label">密码</span>
+                    <input
+                      id="auth-password"
+                      className="text-input state-transition"
+                      type="password"
+                      value={loginPassword}
+                      onChange={(event) => setLoginPassword(event.target.value)}
+                      placeholder="已设置的登录密码"
+                      autoComplete="current-password"
+                    />
+                  </label>
+                ) : null}
                 <div className="button-row">
-                  <button className="primary-button state-transition" type="button" onClick={codeRequested ? verifyLoginCode : requestLoginCode}>
-                    {authStatus === "loading" ? "处理中" : codeRequested ? "登录" : "获取验证码"}
+                  <button
+                    className="primary-button state-transition"
+                    type="button"
+                    onClick={authMode === "password" ? loginWithPassword : codeRequested ? verifyLoginCode : requestLoginCode}
+                  >
+                    {authStatus === "loading"
+                      ? "处理中"
+                      : authMode === "password"
+                        ? "密码登录"
+                        : codeRequested
+                          ? "登录"
+                          : "获取验证码"}
                   </button>
-                  {codeRequested ? (
+                  {authMode === "code" && codeRequested ? (
                     <button className="secondary-button state-transition" type="button" onClick={requestLoginCode}>
                       重新获取
                     </button>
@@ -666,7 +801,7 @@ function parseKeywordText(value: string) {
     .split(/[,，\n]/)
     .map((item) => item.trim())
     .filter(Boolean)
-    .slice(0, 80);
+    .slice(0, 120);
 }
 
 function describeContentStyle(contentStyle: UserBriefPreferences["contentStyle"]) {
