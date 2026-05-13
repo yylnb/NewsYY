@@ -73,6 +73,8 @@ export type SectionSearchMeta = {
     keywordLabel: string;
     sourceType: "site" | "rss";
     value: string;
+    queryHint?: string;
+    sourceName?: string;
   }>;
 };
 

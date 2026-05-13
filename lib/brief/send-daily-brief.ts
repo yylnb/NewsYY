@@ -57,6 +57,12 @@ type SearchQueryConfig = {
   sourceLayer?: "user" | "implicit" | "topic" | "fallback";
 };
 
+type SourceSearchTarget = {
+  value: string;
+  queryHint?: string;
+  sourceName?: string;
+};
+
 export function createRunId() {
   const date = getBeijingDate();
   const nonce = Math.random().toString(36).slice(2, 8);
@@ -241,12 +247,14 @@ function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
     const queryTerms = `${terms}${legacyFocus}${styleFocus}`;
     const userDirectedSources = getPreferredSourcesForTopic(preferences.preferredSources, topic.key);
     const implicitKeywordMatches = matchImplicitSourcesForTopic(topic.key, selectedKeywords);
-    const implicitKeywordSources = Array.from(
-      new Set(
-        implicitKeywordMatches
-          .filter((match) => match.sourceType === "site")
-          .map((match) => match.value),
-      ),
+    const implicitKeywordSources = dedupeSourceSearchTargets(
+      implicitKeywordMatches
+        .filter((match) => match.sourceType === "site")
+        .map((match) => ({
+          value: match.value,
+          queryHint: match.queryHint,
+          sourceName: match.sourceName,
+        })),
     ).slice(0, 8);
     const topicSuggestedSources = topic.suggestedSources ?? [];
     const sourceQueries = buildLayeredSourceQueries(queryTerms, {
@@ -287,6 +295,8 @@ function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
           keywordLabel: match.keywordLabel,
           sourceType: match.sourceType,
           value: match.value,
+          queryHint: match.queryHint,
+          sourceName: match.sourceName,
         })),
       },
       queries,
@@ -306,6 +316,8 @@ async function searchSectionWithFallback(section: {
       keywordLabel: string;
       sourceType: "site" | "rss";
       value: string;
+      queryHint?: string;
+      sourceName?: string;
     }>;
   };
   queries: SearchQueryConfig[];
@@ -512,22 +524,22 @@ function parseKeywordList(value: string) {
     .slice(0, 120);
 }
 
-function buildSourceQueries(queryTerms: string, sources: string[]) {
-  return Array.from(new Set(sources.map(getSourceDomainForSearch).filter(Boolean)))
+function buildSourceQueries(queryTerms: string, sources: Array<string | SourceSearchTarget>) {
+  return dedupeSourceSearchTargets(sources)
     .slice(0, 8)
-    .map((source) => `site:${source} ${queryTerms}`);
+    .map((source) => buildSourceQuery(queryTerms, source));
 }
 
 function buildLayeredSourceQueries(
   queryTerms: string,
   input: {
     userDirectedSources: string[];
-    implicitKeywordSources: string[];
+    implicitKeywordSources: SourceSearchTarget[];
     topicSuggestedSources: string[];
   },
 ) {
   const queries: Array<{ layer: "user" | "implicit" | "topic"; query: string }> = [];
-  const seenDomains = new Set<string>();
+  const seenTargets = new Set<string>();
 
   for (const [layer, sources] of [
     ["user", input.userDirectedSources] as const,
@@ -535,16 +547,22 @@ function buildLayeredSourceQueries(
     ["topic", input.topicSuggestedSources] as const,
   ]) {
     for (const source of sources) {
-      const domain = getSourceDomainForSearch(source);
+      const target = normalizeSourceSearchTarget(source);
 
-      if (!domain || seenDomains.has(domain)) {
+      if (!target) {
         continue;
       }
 
-      seenDomains.add(domain);
+      const dedupeKey = `${target.value}|${target.queryHint ?? ""}`;
+
+      if (seenTargets.has(dedupeKey)) {
+        continue;
+      }
+
+      seenTargets.add(dedupeKey);
       queries.push({
         layer,
-        query: `site:${domain} ${queryTerms}`,
+        query: buildSourceQuery(queryTerms, target),
       });
 
       if (queries.length >= 16) {
@@ -554,6 +572,60 @@ function buildLayeredSourceQueries(
   }
 
   return queries;
+}
+
+function dedupeSourceSearchTargets(sources: Array<string | SourceSearchTarget>) {
+  const targets: SourceSearchTarget[] = [];
+  const seenTargets = new Set<string>();
+
+  for (const source of sources) {
+    const target = normalizeSourceSearchTarget(source);
+
+    if (!target) {
+      continue;
+    }
+
+    const dedupeKey = `${target.value}|${target.queryHint ?? ""}`;
+
+    if (seenTargets.has(dedupeKey)) {
+      continue;
+    }
+
+    seenTargets.add(dedupeKey);
+    targets.push(target);
+  }
+
+  return targets;
+}
+
+function normalizeSourceSearchTarget(source: string | SourceSearchTarget): SourceSearchTarget | null {
+  const rawValue = typeof source === "string" ? source : source.value;
+  const value = getSourceDomainForSearch(rawValue);
+
+  if (!value) {
+    return null;
+  }
+
+  if (typeof source === "string") {
+    return { value };
+  }
+
+  const queryHint = normalizeQueryHint(source.queryHint);
+  const sourceName = source.sourceName?.trim();
+
+  return {
+    value,
+    ...(queryHint ? { queryHint } : {}),
+    ...(sourceName ? { sourceName } : {}),
+  };
+}
+
+function buildSourceQuery(queryTerms: string, source: SourceSearchTarget) {
+  return [`site:${source.value}`, source.queryHint, queryTerms].filter(Boolean).join(" ");
+}
+
+function normalizeQueryHint(value: string | undefined) {
+  return value?.trim().replace(/\s+/g, " ").slice(0, 80);
 }
 
 function filterFreshResults(results: SectionSearchResults["results"]) {
