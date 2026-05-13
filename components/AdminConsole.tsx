@@ -555,13 +555,10 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                   <div className="metrics-grid">
                     {selectedRecord.searchMeta.map((meta, index) => (
                       <div className="metric-card" key={`${meta.provider}-${index}`}>
-                        <span>{meta.sectionTitle ? `${meta.sectionTitle} · ${meta.provider}` : meta.provider}</span>
+                        <span>{meta.provider}</span>
                         <strong>{meta.freshCount}</strong>
                         <p>
-                          查询 {meta.requestedQueries} 次，用户定向 {meta.userDirectedRequests ?? 0} 次，隐式来源 {meta.implicitKeywordRequests ?? 0} 次，主题默认 {meta.topicSuggestedRequests ?? 0} 次，fallback {meta.fallbackRequests ?? 0} 次。原始 {meta.rawCount} 条，明确新鲜 {meta.freshCount} 条，旧闻丢弃 {meta.staleDropped} 条，无日期丢弃 {meta.undatedDropped} 条，最终 {meta.dedupedCount} 条。
-                        </p>
-                        <p>
-                          命中隐式关键词：{meta.matchedImplicitKeywords?.join("，") || "无"}。隐式来源：{meta.matchedImplicitSources?.map((item) => `${item.keywordLabel} -> ${item.value}`).join("；") || "无"}
+                          查询 {meta.requestedQueries} 次，原始 {meta.rawCount} 条，明确新鲜 {meta.freshCount} 条，推断新鲜 {meta.inferredFreshCount} 条，旧闻丢弃 {meta.staleDropped} 条，无日期丢弃 {meta.undatedDropped} 条，最终 {meta.dedupedCount} 条
                         </p>
                       </div>
                     ))}

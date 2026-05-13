@@ -50,8 +50,6 @@ export type SearchResult = {
 };
 
 export type SectionSearchMeta = {
-  sectionKey?: string;
-  sectionTitle?: string;
   provider: string;
   requestedQueries: number;
   rawCount: number;
@@ -61,21 +59,6 @@ export type SectionSearchMeta = {
   undatedDropped: number;
   excludedDropped: number;
   dedupedCount: number;
-  userDirectedSourceCount?: number;
-  implicitKeywordSourceCount?: number;
-  topicSuggestedSourceCount?: number;
-  userDirectedRequests?: number;
-  implicitKeywordRequests?: number;
-  topicSuggestedRequests?: number;
-  fallbackRequests?: number;
-  matchedImplicitKeywords?: string[];
-  matchedImplicitSources?: Array<{
-    keywordLabel: string;
-    sourceType: "site" | "rss";
-    value: string;
-    queryHint?: string;
-    sourceName?: string;
-  }>;
 };
 
 export type SectionSearchResults = {
