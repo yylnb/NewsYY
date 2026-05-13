@@ -1,6 +1,7 @@
 import type {
   DailyBrief,
   DailyBriefSection,
+  SectionSearchMeta,
   SectionSearchResults,
   SendBriefErrorCode,
   SendBriefErrorResponse,
@@ -20,11 +21,16 @@ import {
 } from "./send-records.ts";
 import { isMockModeEnabled } from "../config/env.ts";
 import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
-import { generateWithDeepSeek } from "../vendors/deepseek.ts";
+import { generateWithDeepSeek, type DeepSeekMessage } from "../vendors/deepseek.ts";
 import { sendWithResend } from "../vendors/resend.ts";
 import { getBeijingDate } from "./date.ts";
-import { getDefaultTopics, getTopicsFromPreset } from "./topic-config.ts";
+import { getDefaultTopics, getTopicsFromPreset, type BriefTopic } from "./topic-config.ts";
 import { resolveSearchProvider, searchWithConfiguredProvider } from "./search-providers.ts";
+import {
+  getTopicKeywordLabel,
+  matchImplicitSourcesForTopic,
+  type MatchedImplicitSource,
+} from "./keyword-source-config.ts";
 import {
   getPreferredSourcesForTopic,
   getSourceDomainForSearch,
@@ -47,6 +53,33 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
   promptAssistEnabled: false,
   preferenceSummary: "",
   preferredSources: "",
+};
+
+const DEFAULT_DEEPSEEK_GENERATION_MODEL = "deepseek-v4-pro";
+const DEEPSEEK_SECTION_MAX_TOKENS = 3000;
+const DEEPSEEK_SUMMARY_MAX_TOKENS = 1200;
+
+type SearchContentSize = "low" | "medium" | "high";
+type SourceLayer = "user" | "implicit" | "topic" | "fallback";
+
+type SearchQueryConfig = {
+  query: string;
+  keyword: string;
+  recencyFilter?: string;
+  directed?: boolean;
+  sourceLayer: SourceLayer;
+  contentSize: SearchContentSize;
+};
+
+type SourceSearchTarget = {
+  value: string;
+  queryHint?: string;
+  sourceName?: string;
+};
+
+type SearchDailyBriefSourcesResult = {
+  sections: SectionSearchResults[];
+  meta: SectionSearchMeta[];
 };
 
 export function createRunId() {
@@ -85,14 +118,14 @@ export async function sendDailyBrief(
 
     ensureConfigured(runId);
 
-    const searchResults = await withFailureMapping(
+    const searchedSources = await withFailureMapping(
       runId,
       "search",
       "ZHIPU_SEARCH_FAILED",
       "智谱搜索失败",
       () => searchDailyBriefSources(date, options.preferences),
     );
-    await markSearchCompleted(runId, searchResults.flatMap((section) => (section.meta ? [section.meta] : [])));
+    await markSearchCompleted(runId, searchedSources.meta);
 
     await markGenerationStarted(runId);
     const brief = await withFailureMapping(
@@ -100,7 +133,7 @@ export async function sendDailyBrief(
       "generate",
       "DEEPSEEK_REQUEST_FAILED",
       "DeepSeek 生成失败",
-      () => generateDailyBrief(runId, date, searchResults, options.preferences),
+      () => generateDailyBrief(runId, date, searchedSources.sections, options.preferences),
     );
     await markGenerationSucceeded(runId, brief);
 
@@ -190,24 +223,46 @@ function ensureConfigured(runId: string) {
 async function searchDailyBriefSources(
   date: string,
   preferencesInput?: UserBriefPreferences,
-): Promise<SectionSearchResults[]> {
+): Promise<SearchDailyBriefSourcesResult> {
   const preferences = resolvePreferences(preferencesInput);
   const queries = buildSearchQueries(date, preferences);
   const allResults = await Promise.all(
-    queries.map(async (section) => ({
-      key: section.key,
-      title: section.title,
-      query: section.queries[0].query,
-      results: await searchSectionWithFallback(section, preferences),
-    })),
+    queries.map(async (section) => {
+      const searched = await searchSectionWithFallback(section, preferences);
+      const meta = {
+        ...searched.meta,
+        sectionKey: section.key,
+        sectionTitle: section.title,
+      };
+
+      return {
+        key: section.key,
+        title: section.title,
+        query: section.queries[0].query,
+        results: searched.results,
+        meta,
+      };
+    }),
   );
-  const results = allResults
-    .map((section) => ({
-      ...section,
-      results: section.results.results,
-      meta: section.results.meta,
-    }))
-    .filter((section) => section.results.length >= 2);
+  const results = allResults.filter((section) => section.results.length >= 1);
+  const droppedSections = allResults.filter((section) => section.results.length < 1);
+
+  if (droppedSections.length > 0) {
+    console.warn(
+      "[daily-brief] sections dropped after search",
+      JSON.stringify(
+        {
+          droppedSections: droppedSections.map((section) => ({
+            key: section.key,
+            title: section.title,
+            meta: section.meta,
+          })),
+        },
+        null,
+        2,
+      ),
+    );
+  }
 
   const totalResults = results.reduce((count, section) => count + section.results.length, 0);
 
@@ -215,46 +270,64 @@ async function searchDailyBriefSources(
     throw new Error("近 24 小时没有拿到足够高质量新闻，已停止生成，避免发送旧闻或单条低质量晨报。");
   }
 
-  return results;
+  return {
+    sections: results,
+    meta: allResults.map((section) => section.meta),
+  };
 }
 
 function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
   const selectedTopics = getTopicsFromPreset(preferences.topicPreset);
   const topics = selectedTopics.length > 0 ? selectedTopics : getDefaultTopics();
+  const selectedKeywords = parseKeywordList(preferences.includeKeywords);
 
   return topics.map((topic) => {
-    const terms = topic.searchTerms.join(" ");
     const legacyFocus = getLegacyTopicFocus(topic.key, preferences.topicPreset);
     const styleFocus =
       topic.key === "football" && preferences.contentStyle === "football"
         ? " 五大联赛 欧冠 转会 国家队"
         : "";
-    const queryTerms = `${terms}${legacyFocus}${styleFocus}`;
-    const sourceQueries = buildSourceQueries(queryTerms, [
-      ...(topic.suggestedSources ?? []),
-      ...getPreferredSourcesForTopic(preferences.preferredSources, topic.key),
-    ]);
+    const keywords = buildSearchKeywords(
+      topic.searchTerms,
+      legacyFocus,
+      styleFocus,
+      getTopicMatchedPreferenceKeywords(topic, preferences.includeKeywords),
+    );
+    const userDirectedSources = getPreferredSourcesForTopic(preferences.preferredSources, topic.key);
+    const implicitKeywordMatches = matchImplicitSourcesForTopic(topic.key, selectedKeywords);
+    const topicSuggestedSources = topic.suggestedSources ?? [];
 
     return {
       key: topic.key,
       title: topic.title,
-      queries: [
-        ...sourceQueries.map((query) => ({
-          query: `${date} 最近24小时 今日 最新 ${query}`,
-          recencyFilter: "oneDay",
-          directed: true,
+      queries: keywords.flatMap((keyword) =>
+        buildKeywordQueries(date, keyword, {
+          userDirectedSources,
+          implicitKeywordSources: getImplicitSourcesForKeyword(keyword, implicitKeywordMatches),
+          topicSuggestedSources,
+        }),
+      ),
+      metaSeed: {
+        userDirectedSourceCount: dedupeSourceSearchTargets(userDirectedSources).length,
+        implicitKeywordSourceCount: dedupeSourceSearchTargets(
+          implicitKeywordMatches
+            .filter((match) => match.sourceType === "site")
+            .map((match) => ({
+              value: match.value,
+              queryHint: match.queryHint,
+              sourceName: match.sourceName,
+            })),
+        ).length,
+        topicSuggestedSourceCount: dedupeSourceSearchTargets(topicSuggestedSources).length,
+        matchedImplicitKeywords: Array.from(new Set(implicitKeywordMatches.map((match) => match.keywordLabel))),
+        matchedImplicitSources: implicitKeywordMatches.map((match) => ({
+          keywordLabel: match.keywordLabel,
+          sourceType: match.sourceType,
+          value: match.value,
+          ...(match.queryHint ? { queryHint: match.queryHint } : {}),
+          ...(match.sourceName ? { sourceName: match.sourceName } : {}),
         })),
-        {
-          query: `${date} 最近24小时 今日 最新 ${queryTerms}`,
-          recencyFilter: "oneDay",
-          directed: false,
-        },
-        {
-          query: `最近24小时 今日 最新 ${queryTerms}`,
-          recencyFilter: "oneDay",
-          directed: false,
-        },
-      ],
+      },
     };
   });
 }
@@ -262,9 +335,17 @@ function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
 async function searchSectionWithFallback(section: {
   key: string;
   title: string;
-  queries: Array<{ query: string; recencyFilter?: string; directed?: boolean }>;
+  queries: SearchQueryConfig[];
+  metaSeed?: Partial<SectionSearchMeta>;
 }, preferences: UserBriefPreferences) {
-  const merged = new Map<string, SectionSearchResults["results"][number]>();
+  type RankedCandidate = {
+    item: SectionSearchResults["results"][number];
+    sourceRank: number;
+    preferenceScore: number;
+    queryIndex: number;
+  };
+
+  const merged = new Map<string, RankedCandidate>();
   const provider = resolveSearchProvider();
   const meta = {
     provider,
@@ -276,18 +357,26 @@ async function searchSectionWithFallback(section: {
     undatedDropped: 0,
     excludedDropped: 0,
     dedupedCount: 0,
+    userDirectedRequests: 0,
+    implicitKeywordRequests: 0,
+    topicSuggestedRequests: 0,
+    fallbackRequests: 0,
+    ...section.metaSeed,
   };
   let lastError: Error | null = null;
+  const includeKeywords = parseKeywordList(preferences.includeKeywords);
 
-  for (const queryConfig of section.queries) {
+  for (const [queryIndex, queryConfig] of section.queries.entries()) {
     let results: SectionSearchResults["results"];
 
     try {
       meta.requestedQueries += 1;
+      incrementSourceLayerRequests(meta, queryConfig.sourceLayer);
       results = await searchWithConfiguredProvider({
         query: queryConfig.query,
         count: 10,
         recencyFilter: queryConfig.recencyFilter,
+        contentSize: queryConfig.contentSize,
       });
     } catch (error) {
       lastError = error instanceof Error ? error : new Error("未知智谱搜索错误");
@@ -295,6 +384,8 @@ async function searchSectionWithFallback(section: {
         section: section.key,
         query: queryConfig.query,
         recencyFilter: queryConfig.recencyFilter ?? null,
+        contentSize: queryConfig.contentSize,
+        sourceLayer: queryConfig.sourceLayer,
         message: lastError.message,
       });
       continue;
@@ -314,21 +405,41 @@ async function searchSectionWithFallback(section: {
       }
 
       const dedupeKey = item.url || item.title;
-      if (!merged.has(dedupeKey) && !hasSimilarTitle(merged, item.title)) {
-        merged.set(dedupeKey, item);
+      const candidate = {
+        item,
+        sourceRank: getSourceLayerRank(queryConfig.sourceLayer),
+        preferenceScore: getPreferenceMatchScore(item, includeKeywords),
+        queryIndex,
+      };
+      const existingByUrl = merged.get(dedupeKey);
+      const similarKey = existingByUrl ? null : findSimilarTitleKey(merged, item.title);
+
+      if (existingByUrl) {
+        if (isCandidateBetter(candidate, existingByUrl)) {
+          merged.set(dedupeKey, candidate);
+        }
+        continue;
       }
+
+      if (similarKey) {
+        const existingSimilar = merged.get(similarKey);
+        if (existingSimilar && isCandidateBetter(candidate, existingSimilar)) {
+          merged.delete(similarKey);
+          merged.set(dedupeKey, candidate);
+        }
+        continue;
+      }
+
+      merged.set(dedupeKey, candidate);
     }
 
-    if (merged.size >= 5) {
-      break;
-    }
   }
 
   if (merged.size === 0 && lastError) {
     throw lastError;
   }
 
-  const rankedResults = rankResultsByPreferences(Array.from(merged.values()), preferences).slice(0, 5);
+  const rankedResults = rankSearchCandidates(Array.from(merged.values())).slice(0, 5);
   meta.dedupedCount = rankedResults.length;
 
   return {
@@ -344,51 +455,154 @@ async function generateDailyBrief(
   preferencesInput?: UserBriefPreferences,
 ): Promise<DailyBrief> {
   const preferences = resolvePreferences(preferencesInput);
-  const rawText = await generateWithDeepSeek([
+  const sections = await Promise.all(
+    searchResults.map((sectionResults) => generateDailyBriefSection(runId, date, sectionResults, preferences)),
+  );
+  const summary = await generateDailyBriefSummary(runId, date, sections, preferences);
+
+  return {
+    date,
+    title: summary.title,
+    openingSummary: summary.openingSummary,
+    sections,
+    finalTakeaway: summary.finalTakeaway,
+  };
+}
+
+async function generateDailyBriefSection(
+  runId: string,
+  date: string,
+  sectionResults: SectionSearchResults,
+  preferences: UserBriefPreferences,
+): Promise<DailyBriefSection> {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const rawText = await generateWithDeepSeek(
+        buildSectionGenerationMessages(date, sectionResults, preferences, attempt),
+        {
+          model: getDeepSeekSectionModel(),
+          maxTokens: DEEPSEEK_SECTION_MAX_TOKENS,
+        },
+      );
+      const parsed = parseBriefJson(runId, rawText);
+      return validateDailyBriefSection(runId, parsed, sectionResults);
+    } catch (error) {
+      lastError = error;
+
+      if (attempt < 2 && shouldRetryDeepSeekGeneration(error)) {
+        console.error("[daily-brief] retrying DeepSeek generation", {
+          runId,
+          section: sectionResults.key,
+          reason: getErrorMessage(error),
+        });
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  throw lastError;
+}
+
+async function generateDailyBriefSummary(
+  runId: string,
+  date: string,
+  sections: DailyBriefSection[],
+  preferences: UserBriefPreferences,
+): Promise<DailyBriefSummary> {
+  try {
+    const rawText = await generateWithDeepSeek(buildSummaryGenerationMessages(date, sections, preferences), {
+      model: getDeepSeekSummaryModel(),
+      maxTokens: DEEPSEEK_SUMMARY_MAX_TOKENS,
+    });
+    const parsed = parseBriefJson(runId, rawText);
+    return validateDailyBriefSummary(runId, parsed);
+  } catch (error) {
+    console.error("[daily-brief] falling back to deterministic summary", {
+      runId,
+      reason: getErrorMessage(error),
+    });
+    return createFallbackBriefSummary(sections);
+  }
+}
+
+type DailyBriefSummary = Pick<DailyBrief, "title" | "openingSummary" | "finalTakeaway">;
+
+function buildSectionGenerationMessages(
+  date: string,
+  sectionResults: SectionSearchResults,
+  preferences: UserBriefPreferences,
+  attempt: number,
+): DeepSeekMessage[] {
+  const strictJsonInstruction =
+    attempt > 1
+      ? "上一次生成没有得到可解析 JSON。请只输出一个 JSON object，首字符必须是 {，末字符必须是 }，不要 Markdown、不要代码块、不要解释。"
+      : "你是中文每日晨报栏目编辑。只输出合法 JSON，不要输出 Markdown。内容必须基于用户提供的本栏目搜索结果，不能编造来源链接。";
+
+  return [
     {
       role: "system",
-      content:
-        "你是中文每日晨报编辑。只输出合法 JSON，不要输出 Markdown。内容必须基于用户提供的搜索结果，不能编造来源链接。",
+      content: strictJsonInstruction,
     },
     {
       role: "user",
-      content: buildWritingPrompt(date, searchResults, preferences),
+      content: buildSectionWritingPrompt(date, sectionResults, preferences),
     },
-  ]);
-
-  const parsed = parseBriefJson(runId, rawText);
-  return validateDailyBrief(runId, parsed, searchResults);
+  ];
 }
 
-function buildWritingPrompt(
+function buildSummaryGenerationMessages(
   date: string,
-  searchResults: SectionSearchResults[],
+  sections: DailyBriefSection[],
+  preferences: UserBriefPreferences,
+): DeepSeekMessage[] {
+  return [
+    {
+      role: "system",
+      content:
+        "你是中文每日晨报总编辑。只输出合法 JSON，不要输出 Markdown。你只能总结已生成的栏目，不能新增新闻条目、不能改写来源链接。",
+    },
+    {
+      role: "user",
+      content: buildSummaryWritingPrompt(date, sections, preferences),
+    },
+  ];
+}
+
+function shouldRetryDeepSeekGeneration(error: unknown) {
+  if (isSendBriefError(error)) {
+    return error.errorCode === "DEEPSEEK_INVALID_JSON" || error.errorCode === "BRIEF_SCHEMA_INVALID";
+  }
+
+  return getErrorMessage(error).includes("DeepSeek 未返回正文内容");
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "未知错误";
+}
+
+function getDeepSeekSectionModel() {
+  return process.env.DEEPSEEK_SECTION_MODEL?.trim() || DEFAULT_DEEPSEEK_GENERATION_MODEL;
+}
+
+function getDeepSeekSummaryModel() {
+  return process.env.DEEPSEEK_SUMMARY_MODEL?.trim() || DEFAULT_DEEPSEEK_GENERATION_MODEL;
+}
+
+function buildSectionWritingPrompt(
+  date: string,
+  sectionResults: SectionSearchResults,
   preferences: UserBriefPreferences,
 ) {
-  const availableSections = searchResults.map((section) => ({
-    key: section.key,
-    title: section.title,
-  }));
-  const topicTitles = availableSections.map((section) => section.title).join("、");
-  const sectionSchema = availableSections.map((section) => ({
-    key: section.key,
-    title: section.title,
-    items: [
-      {
-        title: "新闻标题",
-        summary: "简洁摘要",
-        whyItMatters: "为什么重要",
-        sourceName: "来源名称",
-        sourceUrl: "https://example.com",
-      },
-    ],
-  }));
-
   return `
-请根据以下搜索结果生成一份中文每日晨报。
+请根据以下搜索结果生成中文每日晨报中的一个栏目。
 
-用户选择的主题：${topicTitles || "科技、全球、足球"}。
 日期：${date}，使用北京时间。
+栏目 key：${sectionResults.key}
+栏目 title：${sectionResults.title}
 用户偏好：
 - 主题选择：${describeTopicPreset(preferences.topicPreset)}
 - 关注关键词：${preferences.includeKeywords || "无"}
@@ -401,22 +615,64 @@ function buildWritingPrompt(
 1. 输出必须是一个 JSON object。
 2. JSON 结构必须完全匹配：
 {
-  "date": "YYYY-MM-DD",
-  "title": "${topicTitles || "个性化"}每日晨报",
-  "openingSummary": "3到5句话的开场摘要",
-  "sections": ${JSON.stringify(sectionSchema, null, 4)},
-  "finalTakeaway": "一句今日重点总结"
+  "key": "${sectionResults.key}",
+  "title": "${sectionResults.title}",
+  "items": [
+    {
+      "title": "新闻标题",
+      "summary": "简洁摘要",
+      "whyItMatters": "为什么重要",
+      "sourceName": "来源名称",
+      "sourceUrl": "https://example.com"
+    }
+  ]
 }
-3. sections 必须且只能包含用户选择的主题栏目，key 和 title 必须与上面的结构完全一致。
-4. 优先每个栏目 3 到 5 条；如果某个栏目提供的搜索结果不足 3 条，可以输出 1 到 2 条，但不能编造。
-5. 每条 sourceUrl 必须来自下面搜索结果，不能编造。
+3. key 和 title 必须与上面的栏目完全一致。
+4. 优先输出 3 到 5 条；如果搜索结果不足 3 条，可以输出 1 到 2 条，但不能编造。
+5. 每条 sourceUrl 必须逐字来自下面搜索结果中的 url 字段，不能改写、补全或编造。
 6. 语言必须符合用户选择的内容风格，但 JSON 结构保持稳定。
 7. 如果搜索结果命中排除关键词，除非该新闻对公共影响极大，否则不要选入最终晨报。
 8. 关注关键词用于提高已有候选内容的选题优先级，不代表可以脱离搜索结果编造内容。
 9. 当前是每日晨报，只能使用 freshnessStatus 为 "fresh" 的候选；不要补写旧闻、背景稿或无发布时间的内容。
 
-搜索结果：
-${JSON.stringify(searchResults, null, 2)}
+本栏目搜索结果：
+${JSON.stringify(sectionResults.results, null, 2)}
+`;
+}
+
+function buildSummaryWritingPrompt(
+  date: string,
+  sections: DailyBriefSection[],
+  preferences: UserBriefPreferences,
+) {
+  const topicTitles = sections.map((section) => section.title).join("、");
+
+  return `
+请根据已生成的栏目，为中文每日晨报生成总标题、开场摘要和一句结尾。
+
+日期：${date}，使用北京时间。
+用户选择的主题：${topicTitles || "个性化"}。
+用户偏好：
+- 主题选择：${describeTopicPreset(preferences.topicPreset)}
+- 关注关键词：${preferences.includeKeywords || "无"}
+- 排除关键词：${preferences.excludeKeywords || "无"}
+- 内容风格：${describeContentStyle(preferences.contentStyle)}
+- AI 偏好摘要：${preferences.preferenceSummary || "无"}
+
+要求：
+1. 输出必须是一个 JSON object。
+2. JSON 结构必须完全匹配：
+{
+  "title": "${topicTitles || "个性化"}每日晨报",
+  "openingSummary": "2到3句开场摘要，每句尽量短，不要把所有新闻展开复述",
+  "finalTakeaway": "一句今日重点总结"
+}
+3. 只能总结下面已生成的栏目，不要新增新闻条目。
+4. openingSummary 用于手机邮件首屏，控制在 160 字以内。
+5. 不要输出 sections，不要改写任何新闻标题或来源链接。
+
+已生成栏目：
+${JSON.stringify(sections, null, 2)}
 `;
 }
 
@@ -454,10 +710,206 @@ function parseKeywordList(value: string) {
     .slice(0, 120);
 }
 
-function buildSourceQueries(queryTerms: string, sources: string[]) {
-  return Array.from(new Set(sources.map(getSourceDomainForSearch).filter(Boolean)))
-    .slice(0, 8)
-    .map((source) => `site:${source} ${queryTerms}`);
+function buildSearchKeywords(
+  searchTerms: string[],
+  legacyFocus: string,
+  styleFocus: string,
+  preferenceKeywords: string[],
+) {
+  return Array.from(
+    new Set(
+      [
+        ...searchTerms,
+        ...splitSearchFocus(legacyFocus),
+        ...splitSearchFocus(styleFocus),
+        ...preferenceKeywords,
+      ]
+        .map((keyword) => keyword.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
+function getTopicMatchedPreferenceKeywords(topic: BriefTopic, includeKeywords: string) {
+  const userKeywords = parseKeywordList(includeKeywords);
+
+  if (userKeywords.length === 0) {
+    return [];
+  }
+
+  const topicKeywords = new Set(
+    [
+      ...topic.searchTerms,
+      ...topic.keywordGroups.flatMap((group) =>
+        group.keywords.flatMap((keyword) => [getTopicKeywordLabel(keyword), ...(keyword.aliases ?? [])]),
+      ),
+    ].map(normalizeKeywordForMatch),
+  );
+
+  return userKeywords.filter((keyword) => topicKeywords.has(normalizeKeywordForMatch(keyword)));
+}
+
+function normalizeKeywordForMatch(value: string) {
+  return value.toLowerCase().replace(/\s+/g, "");
+}
+
+function splitSearchFocus(value: string) {
+  return value
+    .split(/\s+/)
+    .map((keyword) => keyword.trim())
+    .filter(Boolean);
+}
+
+function buildKeywordQueries(
+  date: string,
+  keyword: string,
+  input: {
+    userDirectedSources: Array<string | SourceSearchTarget>;
+    implicitKeywordSources: Array<string | SourceSearchTarget>;
+    topicSuggestedSources: Array<string | SourceSearchTarget>;
+  },
+): SearchQueryConfig[] {
+  const directedQueries = buildLayeredSourceQueries(keyword, input).map((query) => ({
+    query: `${date} 最近24小时 今日 最新 ${query.query}`,
+    keyword,
+    recencyFilter: "oneDay",
+    directed: true,
+    sourceLayer: query.layer,
+    contentSize: "high" as const,
+  }));
+
+  return [
+    ...directedQueries,
+    {
+      query: `${date} 最近24小时 今日 最新 ${keyword}`,
+      keyword,
+      recencyFilter: "oneDay",
+      directed: false,
+      sourceLayer: "fallback",
+      contentSize: "medium",
+    },
+    {
+      query: `最近24小时 今日 最新 ${keyword}`,
+      keyword,
+      recencyFilter: "oneDay",
+      directed: false,
+      sourceLayer: "fallback",
+      contentSize: "medium",
+    },
+  ];
+}
+
+function getImplicitSourcesForKeyword(keyword: string, matches: MatchedImplicitSource[]) {
+  const normalizedKeyword = normalizeKeywordForMatch(keyword);
+
+  return dedupeSourceSearchTargets(
+    matches
+      .filter((match) => match.sourceType === "site")
+      .filter(
+        (match) =>
+          normalizeKeywordForMatch(match.keywordLabel) === normalizedKeyword ||
+          normalizeKeywordForMatch(match.matchedLabel) === normalizedKeyword,
+      )
+      .map((match) => ({
+        value: match.value,
+        queryHint: match.queryHint,
+        sourceName: match.sourceName,
+      })),
+  );
+}
+
+function buildLayeredSourceQueries(
+  keyword: string,
+  input: {
+    userDirectedSources: Array<string | SourceSearchTarget>;
+    implicitKeywordSources: Array<string | SourceSearchTarget>;
+    topicSuggestedSources: Array<string | SourceSearchTarget>;
+  },
+) {
+  const queries: Array<{ layer: Exclude<SourceLayer, "fallback">; query: string }> = [];
+  const seenTargets = new Set<string>();
+
+  for (const [layer, sources] of [
+    ["user", input.userDirectedSources] as const,
+    ["implicit", input.implicitKeywordSources] as const,
+    ["topic", input.topicSuggestedSources] as const,
+  ]) {
+    for (const source of sources) {
+      const target = normalizeSourceSearchTarget(source);
+
+      if (!target) {
+        continue;
+      }
+
+      const dedupeKey = `${target.value}|${target.queryHint ?? ""}`;
+
+      if (seenTargets.has(dedupeKey)) {
+        continue;
+      }
+
+      seenTargets.add(dedupeKey);
+      queries.push({
+        layer,
+        query: buildSourceQuery(keyword, target),
+      });
+    }
+  }
+
+  return queries;
+}
+
+function dedupeSourceSearchTargets(sources: Array<string | SourceSearchTarget>) {
+  const targets: SourceSearchTarget[] = [];
+  const seenTargets = new Set<string>();
+
+  for (const source of sources) {
+    const target = normalizeSourceSearchTarget(source);
+
+    if (!target) {
+      continue;
+    }
+
+    const dedupeKey = `${target.value}|${target.queryHint ?? ""}`;
+
+    if (seenTargets.has(dedupeKey)) {
+      continue;
+    }
+
+    seenTargets.add(dedupeKey);
+    targets.push(target);
+  }
+
+  return targets;
+}
+
+function normalizeSourceSearchTarget(source: string | SourceSearchTarget): SourceSearchTarget | null {
+  const rawValue = typeof source === "string" ? source : source.value;
+  const value = getSourceDomainForSearch(rawValue);
+
+  if (!value) {
+    return null;
+  }
+
+  if (typeof source === "string") {
+    return { value };
+  }
+
+  const queryHint = normalizeQueryHint(source.queryHint);
+  const sourceName = source.sourceName?.trim();
+
+  return {
+    value,
+    ...(queryHint ? { queryHint } : {}),
+    ...(sourceName ? { sourceName } : {}),
+  };
+}
+
+function buildSourceQuery(keyword: string, source: SourceSearchTarget) {
+  return [`site:${source.value}`, source.queryHint, keyword].filter(Boolean).join(" ");
+}
+
+function normalizeQueryHint(value: string | undefined) {
+  return value?.trim().replace(/\s+/g, " ").slice(0, 80);
 }
 
 function filterFreshResults(results: SectionSearchResults["results"]) {
@@ -564,47 +1016,91 @@ function createBeijingDate(year: number, month: number, day: number, hour: numbe
   return new Date(Date.UTC(year, month - 1, day, hour - 8, minute));
 }
 
-function hasSimilarTitle(existingItems: Map<string, SectionSearchResults["results"][number]>, title: string) {
+function findSimilarTitleKey(
+  existingItems: Map<string, { item: SectionSearchResults["results"][number] }>,
+  title: string,
+) {
   const normalizedTitle = normalizeTitle(title);
 
-  for (const item of existingItems.values()) {
+  for (const [key, value] of existingItems.entries()) {
+    const item = value.item;
     const existingTitle = normalizeTitle(item.title);
     if (
       normalizedTitle === existingTitle ||
       normalizedTitle.includes(existingTitle) ||
       existingTitle.includes(normalizedTitle)
     ) {
-      return true;
+      return key;
     }
   }
 
-  return false;
+  return null;
 }
 
 function normalizeTitle(value: string) {
   return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
-function rankResultsByPreferences(
-  results: SectionSearchResults["results"],
-  preferences: UserBriefPreferences,
+function rankSearchCandidates(
+  candidates: Array<{
+    item: SectionSearchResults["results"][number];
+    sourceRank: number;
+    preferenceScore: number;
+    queryIndex: number;
+  }>,
 ) {
-  const includeKeywords = parseKeywordList(preferences.includeKeywords);
+  return [...candidates]
+    .sort((left, right) => {
+      if (left.sourceRank !== right.sourceRank) {
+        return left.sourceRank - right.sourceRank;
+      }
 
-  if (includeKeywords.length === 0) {
-    return results;
+      if (left.preferenceScore !== right.preferenceScore) {
+        return right.preferenceScore - left.preferenceScore;
+      }
+
+      return left.queryIndex - right.queryIndex;
+    })
+    .map((candidate) => candidate.item);
+}
+
+function getSourceLayerRank(layer: SourceLayer) {
+  if (layer === "user") {
+    return 0;
   }
 
-  return [...results].sort((left, right) => {
-    const rightScore = getPreferenceMatchScore(right, includeKeywords);
-    const leftScore = getPreferenceMatchScore(left, includeKeywords);
+  if (layer === "implicit") {
+    return 1;
+  }
 
-    if (rightScore !== leftScore) {
-      return rightScore - leftScore;
-    }
+  if (layer === "topic") {
+    return 2;
+  }
 
-    return 0;
-  });
+  return 3;
+}
+
+function isCandidateBetter(
+  candidate: {
+    sourceRank: number;
+    preferenceScore: number;
+    queryIndex: number;
+  },
+  existing: {
+    sourceRank: number;
+    preferenceScore: number;
+    queryIndex: number;
+  },
+) {
+  if (candidate.sourceRank !== existing.sourceRank) {
+    return candidate.sourceRank < existing.sourceRank;
+  }
+
+  if (candidate.preferenceScore !== existing.preferenceScore) {
+    return candidate.preferenceScore > existing.preferenceScore;
+  }
+
+  return candidate.queryIndex < existing.queryIndex;
 }
 
 function getPreferenceMatchScore(
@@ -620,6 +1116,33 @@ function getPreferenceMatchScore(
 
     return score + 1;
   }, 0);
+}
+
+function incrementSourceLayerRequests(
+  meta: {
+    userDirectedRequests?: number;
+    implicitKeywordRequests?: number;
+    topicSuggestedRequests?: number;
+    fallbackRequests?: number;
+  },
+  layer: SourceLayer,
+) {
+  if (layer === "user") {
+    meta.userDirectedRequests = (meta.userDirectedRequests ?? 0) + 1;
+    return;
+  }
+
+  if (layer === "implicit") {
+    meta.implicitKeywordRequests = (meta.implicitKeywordRequests ?? 0) + 1;
+    return;
+  }
+
+  if (layer === "topic") {
+    meta.topicSuggestedRequests = (meta.topicSuggestedRequests ?? 0) + 1;
+    return;
+  }
+
+  meta.fallbackRequests = (meta.fallbackRequests ?? 0) + 1;
 }
 
 function describeTopicPreset(topicPreset: UserBriefPreferences["topicPreset"]) {
@@ -677,60 +1200,85 @@ function describeContentStyle(contentStyle: UserBriefPreferences["contentStyle"]
 }
 
 function parseBriefJson(runId: string, rawText: string): unknown {
-  try {
-    return JSON.parse(rawText);
-  } catch {
-    throw createFailure(runId, "generate", "DEEPSEEK_INVALID_JSON", "DeepSeek 返回内容不是合法 JSON");
+  const candidates = getJsonParseCandidates(rawText);
+
+  for (const candidate of candidates) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // Try the next normalized candidate.
+    }
   }
+
+  console.error("[daily-brief] invalid DeepSeek JSON", {
+    runId,
+    preview: rawText.slice(0, 500),
+  });
+
+  const preview = rawText.trim().replace(/\s+/g, " ").slice(0, 160);
+  throw createFailure(
+    runId,
+    "generate",
+    "DEEPSEEK_INVALID_JSON",
+    `DeepSeek 返回内容不是合法 JSON${preview ? `，预览：${preview}` : ""}`,
+  );
 }
 
-function validateDailyBrief(
-  runId: string,
-  value: unknown,
-  searchResults: SectionSearchResults[],
-): DailyBrief {
-  if (!isRecord(value)) {
-    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报 JSON 结构不是对象");
+function getJsonParseCandidates(rawText: string) {
+  const trimmed = rawText.trim();
+  const candidates = [trimmed];
+  const fencedJson = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+
+  if (fencedJson?.[1]) {
+    candidates.push(fencedJson[1].trim());
   }
 
-  const sections = value.sections;
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
+  }
+
+  return Array.from(new Set(candidates.filter(Boolean)));
+}
+
+function validateDailyBriefSummary(runId: string, value: unknown): DailyBriefSummary {
+  if (!isRecord(value)) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报摘要结构不是对象");
+  }
 
   if (
-    typeof value.date !== "string" ||
     typeof value.title !== "string" ||
     typeof value.openingSummary !== "string" ||
-    typeof value.finalTakeaway !== "string" ||
-    !Array.isArray(sections)
+    typeof value.finalTakeaway !== "string"
   ) {
-    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报 JSON 缺少必要字段");
-  }
-
-  const validatedSections = sections.map((section) => validateDailyBriefSection(runId, section));
-
-  if (validatedSections.length < 1 || validatedSections.length > 5) {
-    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目数量必须在 1 到 5 个之间");
-  }
-
-  const expectedKeys = searchResults.map((section) => section.key);
-  const sectionKeys = validatedSections.map((section) => section.key);
-
-  if (
-    expectedKeys.length !== sectionKeys.length ||
-    expectedKeys.some((key) => !sectionKeys.includes(key))
-  ) {
-    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目必须与用户选择的主题一致");
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报摘要缺少必要字段");
   }
 
   return {
-    date: value.date,
     title: value.title,
     openingSummary: value.openingSummary,
-    sections: validatedSections,
     finalTakeaway: value.finalTakeaway,
   };
 }
 
-function validateDailyBriefSection(runId: string, value: unknown): DailyBriefSection {
+function createFallbackBriefSummary(sections: DailyBriefSection[]): DailyBriefSummary {
+  const topicTitles = sections.map((section) => section.title).join("、") || "个性化";
+  const itemCount = sections.reduce((count, section) => count + section.items.length, 0);
+
+  return {
+    title: `${topicTitles}每日晨报`,
+    openingSummary: `今日晨报覆盖${topicTitles}等栏目，共整理 ${itemCount} 条已确认来源的最新进展。以下内容均基于搜索结果生成，适合快速了解今日重点。`,
+    finalTakeaway: "今日重点请关注以上栏目中已确认来源的最新进展。",
+  };
+}
+
+function validateDailyBriefSection(
+  runId: string,
+  value: unknown,
+  expectedSection?: SectionSearchResults,
+): DailyBriefSection {
   if (!isRecord(value) || !Array.isArray(value.items)) {
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目结构不合法");
   }
@@ -739,10 +1287,19 @@ function validateDailyBriefSection(runId: string, value: unknown): DailyBriefSec
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目 key 不合法");
   }
 
+  if (expectedSection && value.key !== expectedSection.key) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", `晨报栏目 key 必须是 ${expectedSection.key}`);
+  }
+
   if (typeof value.title !== "string" || !value.title.trim()) {
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目 title 不合法");
   }
 
+  if (expectedSection && value.title !== expectedSection.title) {
+    throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", `晨报栏目 title 必须是 ${expectedSection.title}`);
+  }
+
+  const allowedSourceUrls = new Set(expectedSection?.results.map((item) => item.url) ?? []);
   const items = value.items.map((item) => {
     if (!isRecord(item)) {
       throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报条目结构不合法");
@@ -755,6 +1312,10 @@ function validateDailyBriefSection(runId: string, value: unknown): DailyBriefSec
       typeof item.sourceUrl !== "string"
     ) {
       throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报条目缺少必要字段");
+    }
+
+    if (expectedSection && !allowedSourceUrls.has(item.sourceUrl)) {
+      throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", `晨报条目来源链接不属于栏目 ${expectedSection.key}`);
     }
 
     return {

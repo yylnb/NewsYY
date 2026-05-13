@@ -18,6 +18,7 @@ export async function searchWithConfiguredProvider(input: {
   query: string;
   count?: number;
   recencyFilter?: string;
+  contentSize?: "low" | "medium" | "high";
 }): Promise<SearchResult[]> {
   const provider = resolveSearchProvider();
 

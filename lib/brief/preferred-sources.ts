@@ -114,19 +114,7 @@ export function normalizePreferredSourcesValue(value: unknown) {
 }
 
 export function getSourceDomainForSearch(source: string) {
-  const normalized = normalizeSourceValue(source);
-
-  if (!normalized) {
-    return "";
-  }
-
-  try {
-    const withProtocol = /^[a-z]+:\/\//i.test(normalized) ? normalized : `https://${normalized}`;
-    const url = new URL(withProtocol);
-    return url.hostname.replace(/^www\./, "");
-  } catch {
-    return normalized.replace(/^www\./, "").replace(/\/.*$/, "");
-  }
+  return normalizeSourceValue(source);
 }
 
 function normalizeSourceList(value: unknown) {

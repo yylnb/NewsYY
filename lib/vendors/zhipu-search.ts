@@ -24,6 +24,7 @@ export async function searchWithZhipuRequest(input: {
   query: string;
   count?: number;
   recencyFilter?: string;
+  contentSize?: "low" | "medium" | "high";
 }): Promise<SearchResult[]> {
   const apiKey = process.env.ZHIPU_API_KEY?.trim();
 
@@ -43,7 +44,7 @@ export async function searchWithZhipuRequest(input: {
       search_intent: false,
       count: input.count ?? 8,
       ...(input.recencyFilter ? { search_recency_filter: input.recencyFilter } : {}),
-      content_size: "medium",
+      content_size: input.contentSize ?? "medium",
     }),
   });
 

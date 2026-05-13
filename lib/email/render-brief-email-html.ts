@@ -8,16 +8,18 @@ export function renderBriefEmailHtml(brief: DailyBrief, options: RenderBriefEmai
   const sectionsHtml = brief.sections
     .map(
       (section) => `
-        <section style="margin: 28px 0;">
-          <h2 style="margin: 0 0 14px; color: ${getSectionColor(section.key)}; font-size: 20px;">${escapeHtml(section.title)}</h2>
+        <section style="margin: 24px 0 0;">
+          <div style="margin: 0 0 10px; padding: 0 0 8px; border-bottom: 2px solid ${getSectionColor(section.key)};">
+            <p style="margin: 0; color: ${getSectionColor(section.key)}; font-size: 13px; font-weight: 700; letter-spacing: 0;">${escapeHtml(section.title)}</p>
+          </div>
           ${section.items
             .map(
               (item) => `
-                <article style="padding: 16px 0; border-top: 1px solid #e6ebe9;">
-                  <h3 style="margin: 0 0 8px; font-size: 17px; line-height: 1.45;">${escapeHtml(item.title)}</h3>
-                  <p style="margin: 0 0 8px; color: #30302d; line-height: 1.7;">${escapeHtml(item.summary)}</p>
-                  <p style="margin: 0 0 8px; color: #5b5b55; line-height: 1.7;"><strong>为什么重要：</strong>${escapeHtml(item.whyItMatters)}</p>
-                  <p style="margin: 0; font-size: 13px;"><a href="${escapeAttribute(item.sourceUrl)}" style="color: #175fd6;">${escapeHtml(item.sourceName || item.sourceUrl)}</a></p>
+                <article style="padding: 14px 0 13px; border-bottom: 1px solid #e8dfd4;">
+                  <h3 style="margin: 0 0 7px; font-size: 16px; line-height: 1.42; font-weight: 700; color: #151515;">${escapeHtml(item.title)}</h3>
+                  <p style="margin: 0 0 7px; color: #30302d; font-size: 14px; line-height: 1.62;">${escapeHtml(item.summary)}</p>
+                  <p style="margin: 0 0 8px; color: #57534c; font-size: 13px; line-height: 1.58;"><strong style="color: #7a1f2d;">为什么重要：</strong>${escapeHtml(item.whyItMatters)}</p>
+                  <p style="margin: 0; font-size: 12px; line-height: 1.4;"><a href="${escapeAttribute(item.sourceUrl)}" style="color: #175fd6; text-decoration: none;">${escapeHtml(item.sourceName || item.sourceUrl)}</a></p>
                 </article>
               `,
             )
@@ -31,8 +33,8 @@ export function renderBriefEmailHtml(brief: DailyBrief, options: RenderBriefEmai
     .flatMap((section) => section.items)
     .map(
       (item) => `
-        <li style="margin: 0 0 8px;">
-          <a href="${escapeAttribute(item.sourceUrl)}" style="color: #175fd6;">${escapeHtml(item.title)}</a>
+        <li style="margin: 0 0 7px; padding-left: 2px;">
+          <a href="${escapeAttribute(item.sourceUrl)}" style="color: #175fd6; text-decoration: none;">${escapeHtml(item.title)}</a>
         </li>
       `,
     )
@@ -41,19 +43,22 @@ export function renderBriefEmailHtml(brief: DailyBrief, options: RenderBriefEmai
   return `
     <!doctype html>
     <html lang="zh-CN">
-      <body style="margin: 0; padding: 0; background: #fbfaf5; color: #151515; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;">
-        <main style="max-width: 720px; margin: 0 auto; padding: 32px 20px;">
-          <div style="background: #ffffff; border: 1px solid #e6ebe9; border-radius: 8px; padding: 28px;">
-            <p style="margin: 0 0 8px; color: #88887f; font-size: 13px;">${escapeHtml(brief.date)}</p>
-            <h1 style="margin: 0 0 18px; font-size: 28px; line-height: 1.25;">${escapeHtml(brief.title)}</h1>
-            <p style="margin: 0 0 24px; color: #30302d; line-height: 1.8;">${escapeHtml(brief.openingSummary)}</p>
-            ${sectionsHtml}
-            <section style="margin-top: 28px; padding: 18px; background: #e6f5ee; border-radius: 6px;">
-              <strong>今日重点：</strong>${escapeHtml(brief.finalTakeaway)}
+      <body style="margin: 0; padding: 0; background: #f5f0e8; color: #151515; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;">
+        <div style="display: none; max-height: 0; overflow: hidden; opacity: 0;">${escapeHtml(brief.openingSummary.slice(0, 110))}</div>
+        <main style="max-width: 680px; margin: 0 auto; padding: 20px 10px;">
+          <div style="background: #fffaf3; border: 1px solid #ded2c4; border-radius: 10px; padding: 18px 16px 20px;">
+            <p style="display: inline-block; margin: 0 0 12px; padding: 5px 9px; border-radius: 999px; background: #7a1f2d; color: #ffffff; font-size: 17px; line-height: 1.15; font-weight: 800; letter-spacing: 0;">${escapeHtml(brief.date)}</p>
+            <h1 style="margin: 0 0 14px; font-size: 30px; line-height: 1.18; font-weight: 800; color: #101010; letter-spacing: 0;">${escapeHtml(brief.title)}</h1>
+            <section style="margin: 0 0 22px; padding: 12px 13px; background: #f0e7dc; border-left: 4px solid #d06a2d; border-radius: 7px;">
+              <p style="margin: 0; color: #302a24; font-size: 15px; line-height: 1.65;">${escapeHtml(brief.openingSummary)}</p>
             </section>
-            <section style="margin-top: 28px;">
-              <h2 style="margin: 0 0 12px; font-size: 18px;">来源链接</h2>
-              <ol style="margin: 0; padding-left: 20px; color: #30302d;">${sourcesHtml}</ol>
+            ${sectionsHtml}
+            <section style="margin-top: 24px; padding: 13px 14px; background: #e6f2ed; border: 1px solid #c7ded3; border-radius: 8px; color: #173f32; font-size: 14px; line-height: 1.6;">
+              <strong style="color: #17634a;">今日重点：</strong>${escapeHtml(brief.finalTakeaway)}
+            </section>
+            <section style="margin-top: 22px;">
+              <h2 style="margin: 0 0 10px; font-size: 16px; line-height: 1.35; color: #151515;">来源链接</h2>
+              <ol style="margin: 0; padding-left: 18px; color: #30302d; font-size: 13px; line-height: 1.55;">${sourcesHtml}</ol>
             </section>
             ${renderUnsubscribeFooter(options.unsubscribeUrl)}
           </div>

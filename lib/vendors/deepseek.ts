@@ -3,8 +3,15 @@ export type DeepSeekMessage = {
   content: string;
 };
 
+export type DeepSeekRequestOptions = {
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+};
+
 type DeepSeekResponse = {
   choices?: Array<{
+    finish_reason?: string | null;
     message?: {
       content?: string | null;
     };
@@ -12,9 +19,17 @@ type DeepSeekResponse = {
   error?: {
     message?: string;
   };
+  usage?: {
+    completion_tokens?: number;
+    prompt_tokens?: number;
+    total_tokens?: number;
+  };
 };
 
-export async function generateWithDeepSeek(messages: DeepSeekMessage[]): Promise<string> {
+export async function generateWithDeepSeek(
+  messages: DeepSeekMessage[],
+  options: DeepSeekRequestOptions = {},
+): Promise<string> {
   const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
 
   if (!apiKey) {
@@ -28,11 +43,11 @@ export async function generateWithDeepSeek(messages: DeepSeekMessage[]): Promise
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: process.env.DEEPSEEK_MODEL?.trim() || "deepseek-v4-flash",
+      model: options.model?.trim() || process.env.DEEPSEEK_MODEL?.trim() || "deepseek-v4-flash",
       messages,
-      temperature: 0.2,
+      temperature: options.temperature ?? 0.2,
       stream: false,
-      max_tokens: 3200,
+      max_tokens: getDeepSeekMaxTokens(options.maxTokens),
       response_format: {
         type: "json_object",
       },
@@ -48,8 +63,31 @@ export async function generateWithDeepSeek(messages: DeepSeekMessage[]): Promise
   const content = payload?.choices?.[0]?.message?.content;
 
   if (!content) {
-    throw new Error("DeepSeek 未返回正文内容");
+    const finishReason = payload?.choices?.[0]?.finish_reason ?? "unknown";
+    const choiceCount = payload?.choices?.length ?? 0;
+    const usage = payload?.usage;
+    console.error("[deepseek] empty response content", {
+      finishReason,
+      choiceCount,
+      usage,
+    });
+    throw new Error(`DeepSeek 未返回正文内容（finish_reason=${finishReason}, choices=${choiceCount}）`);
   }
 
   return content;
+}
+
+function getDeepSeekMaxTokens(input?: number) {
+  if (typeof input === "number" && Number.isFinite(input) && input >= 1000) {
+    return Math.floor(input);
+  }
+
+  const rawValue = process.env.DEEPSEEK_MAX_TOKENS?.trim();
+  const parsed = rawValue ? Number(rawValue) : NaN;
+
+  if (Number.isFinite(parsed) && parsed >= 1000) {
+    return Math.floor(parsed);
+  }
+
+  return 8000;
 }
