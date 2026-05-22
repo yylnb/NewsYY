@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["article_source_hub"]
+}
+
+model Source {
+  id               String          @id @default(cuid())
+  name             String
+  type             String
+  enabled          Boolean         @default(true)
+  priority         Int             @default(50)
+  homepageUrl      String?
+  configJson       Json?
+  lastCollectedAt  DateTime?
+  lastSuccessAt    DateTime?
+  lastErrorAt      DateTime?
+  lastErrorMessage String?         @db.Text
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  articles         Article[]
+  runs             CollectionRun[]
+
+  @@unique([type, name])
+  @@index([type])
+  @@index([enabled])
+  @@schema("article_source_hub")
+}
+
+model Article {
+  id              String       @id @default(cuid())
+  sourceId        String
+  source          Source       @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  title           String
+  url             String
+  canonicalUrl    String?
+  dedupeKey       String       @unique
+  sourceName      String
+  sourceType      String
+  author          String?
+  publishedAt     DateTime?
+  collectedAt     DateTime     @default(now())
+  summary         String?      @db.Text
+  contentText     String?      @db.Text
+  contentMarkdown String?      @db.Text
+  language        String?
+  freshnessStatus String       @default("unknown")
+  qualityScore    Float?
+  rawPayloadJson  Json?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  tags            ArticleTag[]
+
+  @@index([sourceId])
+  @@index([publishedAt])
+  @@index([collectedAt])
+  @@index([sourceType])
+  @@schema("article_source_hub")
+}
+
+model Tag {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  slug        String       @unique
+  type        String       @default("keyword")
+  aliasesJson Json?
+  enabled     Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  articles    ArticleTag[]
+
+  @@index([type])
+  @@index([enabled])
+  @@schema("article_source_hub")
+}
+
+model ArticleTag {
+  id         String   @id @default(cuid())
+  articleId  String
+  article    Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tagId      String
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  method     String
+  confidence Float    @default(1)
+  reason     String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@unique([articleId, tagId, method])
+  @@index([tagId])
+  @@index([method])
+  @@index([confidence])
+  @@schema("article_source_hub")
+}
+
+model CollectionRun {
+  id              String    @id @default(cuid())
+  sourceId        String?
+  source          Source?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  status          String    @default("pending")
+  startedAt       DateTime  @default(now())
+  finishedAt      DateTime?
+  requestedCount  Int       @default(0)
+  fetchedCount    Int       @default(0)
+  insertedCount   Int       @default(0)
+  updatedCount    Int       @default(0)
+  skippedCount    Int       @default(0)
+  failedCount     Int       @default(0)
+  errorCode       String?
+  errorMessage    String?   @db.Text
+  metaJson        Json?
+  createdAt       DateTime  @default(now())
+
+  @@index([sourceId])
+  @@index([status])
+  @@index([startedAt])
+  @@schema("article_source_hub")
+}

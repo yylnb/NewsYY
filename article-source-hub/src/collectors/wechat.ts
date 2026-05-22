@@ -1,0 +1,166 @@
+import { getEnv } from "../config/env.ts";
+import type { RawArticleCandidate, WechatSourceConfig } from "../types.ts";
+
+type WechatSource = {
+  id: string;
+  name: string;
+  type: string;
+  configJson: unknown;
+};
+
+type WechatAccount = {
+  fakeid?: string;
+  nickname?: string;
+  alias?: string;
+};
+
+export async function collectWechatSource(source: WechatSource): Promise<RawArticleCandidate[]> {
+  const env = getEnv();
+  const config = (source.configJson ?? {}) as Partial<WechatSourceConfig>;
+  const fakeid = config.fakeid?.trim() || (await resolveFakeid(source, config));
+  const pageCount = Math.max(1, Math.min(config.maxPagesPerRun ?? 1, 5));
+  const candidates: RawArticleCandidate[] = [];
+
+  for (let page = 0; page < pageCount; page += 1) {
+    const payload = await callWechatExporter<Record<string, unknown>>(
+      "/api/public/v1/article",
+      {
+        fakeid,
+        begin: String(page * 20),
+        size: "20",
+      },
+      env,
+    );
+    const articles = extractWechatArticles(payload);
+
+    candidates.push(
+      ...articles
+        .map((item) => normalizeWechatArticle(source, item))
+        .filter((item): item is RawArticleCandidate => Boolean(item)),
+    );
+
+    if (articles.length < 20) {
+      break;
+    }
+  }
+
+  return candidates;
+}
+
+async function resolveFakeid(source: WechatSource, config: Partial<WechatSourceConfig>) {
+  const accountName = config.accountName?.trim() || source.name;
+  const env = getEnv();
+  const payload = await callWechatExporter<Record<string, unknown>>(
+    "/api/public/v1/account",
+    { keyword: accountName },
+    env,
+  );
+  const accounts = (Array.isArray(payload.list) ? payload.list : []).filter(isRecord) as WechatAccount[];
+  const exact = accounts.find((account) => account.nickname === accountName || account.alias === accountName);
+  const selected = exact ?? accounts[0];
+
+  if (!selected?.fakeid) {
+    throw new Error(`No WeChat account found for ${accountName}`);
+  }
+
+  return selected.fakeid;
+}
+
+async function callWechatExporter<T>(
+  path: string,
+  params: Record<string, string>,
+  env: ReturnType<typeof getEnv>,
+): Promise<T> {
+  if (!env.wechatExporterAuthKey) {
+    throw new Error("WECHAT_EXPORTER_AUTH_KEY is required for WeChat collection.");
+  }
+
+  const url = new URL(path, env.wechatExporterBaseUrl);
+
+  for (const [key, value] of Object.entries(params)) {
+    url.searchParams.set(key, value);
+  }
+
+  const response = await fetch(url, {
+    headers: {
+      "X-Auth-Key": env.wechatExporterAuthKey,
+      Accept: "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`wechat-article-exporter request failed: HTTP ${response.status}`);
+  }
+
+  return (await response.json()) as T;
+}
+
+function extractWechatArticles(payload: Record<string, unknown>) {
+  const candidates = [
+    payload.app_msg_list,
+    payload.articles,
+    payload.list,
+    payload.items,
+    readNested(payload, ["data", "app_msg_list"]),
+    readNested(payload, ["data", "articles"]),
+    readNested(payload, ["data", "list"]),
+    readNested(payload, ["data", "items"]),
+  ];
+
+  return candidates.find(Array.isArray)?.filter(isRecord) ?? [];
+}
+
+function normalizeWechatArticle(
+  source: WechatSource,
+  item: Record<string, unknown>,
+): RawArticleCandidate | null {
+  const title = readString(item, ["title", "name"]);
+  const url = readString(item, ["link", "url", "content_url"]);
+
+  if (!title || !url) {
+    return null;
+  }
+
+  return {
+    sourceId: source.id,
+    sourceName: source.name,
+    sourceType: "wechat",
+    title,
+    url,
+    publishedAt: readString(item, ["update_time", "publish_time", "published_at", "create_time"]),
+    author: readString(item, ["author", "author_name"]),
+    rawSummary: readString(item, ["digest", "summary", "description"]),
+    rawPayload: item,
+  };
+}
+
+function readString(record: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return String(value);
+    }
+  }
+
+  return undefined;
+}
+
+function readNested(record: Record<string, unknown>, keys: string[]) {
+  let current: unknown = record;
+
+  for (const key of keys) {
+    if (!isRecord(current)) {
+      return undefined;
+    }
+    current = current[key];
+  }
+
+  return current;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}

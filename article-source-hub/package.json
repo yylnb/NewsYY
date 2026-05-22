@@ -1,0 +1,31 @@
+{
+  "name": "article-source-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --experimental-transform-types --env-file=.env src/server.ts",
+    "start": "node --experimental-transform-types --env-file=.env src/server.ts",
+    "seed": "node --experimental-transform-types --env-file=.env src/scripts/seed.ts",
+    "collect": "node --experimental-transform-types --env-file=.env src/scripts/collect.ts",
+    "tag": "node --experimental-transform-types --env-file=.env src/scripts/tag.ts",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.0",
+    "@prisma/adapter-pg": "^7.8.0",
+    "@prisma/client": "^7.8.0",
+    "effect": "^3.21.2",
+    "fast-xml-parser": "^5.3.0",
+    "hono": "^4.12.0",
+    "pg": "^8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/pg": "^8.20.0",
+    "prisma": "^7.8.0",
+    "typescript": "^5.7.2"
+  }
+}

@@ -530,3 +530,207 @@ UI 验证要优先保证“可用的验证通道”。当首选浏览器自动�
 ### 经验
 
 在本地开发验证中，`next build` 会重写 `.next` 产物；当 dev server 正在运行时可能导致 chunk 不一致。遇到这类错误，优先“停服务 -> 清缓存(.next) -> 重启”。
+
+## 案例 18：独立子项目的 Prisma schema 不能直接复用主项目 public schema
+
+### 尝试
+
+在 `article-source-hub` 子项目里复用 NewsYY-v2 的 `DATABASE_URL`，直接运行：
+
+```powershell
+npm.cmd run db:push
+```
+
+### 碰壁
+
+Prisma 提示即将删除 `EmailLoginCode`、`SendRecord`、`User`、`UserSession` 等主项目表。原因是 Article Source Hub 的 Prisma schema 只有自己的模型，但目标还是主项目的 `public` schema，Prisma 会认为 public 里不属于当前 schema 的表都应该被移除。
+
+### 纠正
+
+把 Article Source Hub 改为使用同一个 PostgreSQL database 下的独立 schema：
+
+```text
+article_source_hub
+```
+
+并在 Prisma schema 中显式声明：
+
+```prisma
+schemas = ["article_source_hub"]
+@@schema("article_source_hub")
+```
+
+运行时也把数据库 URL 强制补成 `schema=article_source_hub`。
+
+### 成功
+
+`db:push` 只同步 `article_source_hub` schema，不再触碰 NewsYY-v2 的 `public` 表；`seed`、`collect`、查询 API 都能正常使用独立表。
+
+### 经验
+
+同库多项目共存时，不能只靠“子项目有自己的 Prisma 文件”来保证隔离。需要在 datasource、运行时连接和模型层面都明确 schema 边界，尤其是执行 `db push` 前要认真看数据丢失提示。
+
+## 案例 19：Prisma URL schema 参数不足以让客户端查询非 public 表
+
+### 尝试
+
+先把数据库 URL 改成：
+
+```text
+...?schema=article_source_hub
+```
+
+然后重新 `db:push`、`generate`，再运行 `seed` 和 `collect`。
+
+### 碰壁
+
+`db:push` 显示 schema 已经同步到 `article_source_hub`，但运行时 Prisma Client 仍然查询 `public.Source`，导致 `The table public.Source does not exist`。
+
+### 纠正
+
+在 `prisma/schema.prisma` 中启用 Prisma multi-schema 写法：
+
+```prisma
+datasource db {
+  provider = "postgresql"
+  schemas  = ["article_source_hub"]
+}
+```
+
+并给每个模型补上：
+
+```prisma
+@@schema("article_source_hub")
+```
+
+### 成功
+
+重新生成 Prisma Client 后，`seed` 成功写入默认来源和标签，`collect` 能在独立 schema 中创建 `CollectionRun` 和 `Article` 数据。
+
+### 经验
+
+Prisma 运行时是否查 `public`，不能只看连接 URL。使用多 schema 时，应优先用 Prisma 的显式 schema 标注，让生成的 client 和数据库实际结构保持一致。
+
+## 案例 20：微信文章列表字段名和预期不一致导致采集为 0
+
+### 尝试
+
+WeChat collector 最初兼容了常见字段：
+
+```text
+app_msg_list
+list
+items
+data.app_msg_list
+data.list
+data.items
+```
+
+### 碰壁
+
+调用 `wechat-article-exporter` 成功返回 HTTP 200，但采集结果是：
+
+```text
+fetchedCount: 0
+```
+
+直接检查 exporter 的 `/api/public/v1/article` 返回后发现，真实文章数组字段是：
+
+```text
+articles
+```
+
+### 纠正
+
+把 `articles` 和 `data.articles` 加入兼容字段，同时把 `author_name` 纳入作者字段读取。
+
+### 成功
+
+重新采集 `央视新闻` 后成功拉到 22 篇文章：
+
+```text
+fetchedCount: 22
+insertedCount: 22
+```
+
+重复采集时变成：
+
+```text
+insertedCount: 0
+updatedCount: 22
+```
+
+说明采集和去重都正常。
+
+### 经验
+
+接第三方或旁路项目 API 时，不要只按文档或直觉猜字段名。第一轮应直接打印 top-level keys 和首条样例，再写兼容解析；否则容易出现“请求成功但业务数据为空”的假成功。
+
+## 案例 21：本机 127.0.0.1 与云服务器 127.0.0.1 不是同一个地址
+
+### 尝试
+
+Article Source Hub 配置：
+
+```env
+WECHAT_EXPORTER_BASE_URL=http://127.0.0.1:3100
+```
+
+然后在本机运行采集。
+
+### 碰壁
+
+采集报错：
+
+```text
+connect ECONNREFUSED 127.0.0.1:3100
+```
+
+原因是本机的 `127.0.0.1:3100` 没有服务；真正的 `wechat-article-exporter` 运行在云服务器上。
+
+### 纠正
+
+通过 FinalShell 配置本地端口转发：
+
+```text
+本机 127.0.0.1:3100 -> 云服务器 127.0.0.1:3100
+```
+
+这样本机 Chrome 和本机 Article Source Hub 都可以通过 `127.0.0.1:3100` 访问云服务器上的 exporter。
+
+### 成功
+
+端口转发建立后，Article Source Hub 成功调用 exporter，微信公众号采集链路跑通。
+
+### 经验
+
+`127.0.0.1` 永远指当前机器。跨机器调本机端口时，要么使用远端公网/内网地址，要么明确建立 SSH/FinalShell 隧道。调试日志里出现 `ECONNREFUSED 127.0.0.1:端口` 时，第一步应确认服务到底跑在哪台机器。
+
+## 案例 22：PowerShell JSON 显示乱码不代表 API 返回乱码
+
+### 尝试
+
+用 PowerShell `Invoke-RestMethod` 调 Article Source Hub 搜索接口，并通过 `ConvertTo-Json` 查看结果。
+
+### 碰壁
+
+返回中的中文标题和来源名显示为乱码，容易误判为 API 编码错误或数据库写入乱码。
+
+### 纠正
+
+改用 Node `fetch` 读取同一个接口，并直接 `JSON.stringify` 输出。
+
+### 成功
+
+确认 API 实际返回是正常中文，例如：
+
+```text
+为什么“玩”的时候，会有愧疚感？
+央视新闻
+```
+
+乱码只发生在 PowerShell 输出显示层。
+
+### 经验
+
+Windows PowerShell 中的中文显示问题不能直接等同于接口或数据库编码问题。遇到 JSON 中文乱码时，应换一个 UTF-8 可靠的客户端交叉验证，比如 Node fetch、浏览器或 curl，并区分“传输内容错误”和“终端显示错误”。
