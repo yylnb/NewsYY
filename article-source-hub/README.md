@@ -2,6 +2,8 @@
 
 Article Source Hub is a standalone article collection and tagging service kept inside the NewsYY-v2 workspace for now. It collects trusted sources such as RSS feeds and WeChat public accounts, deduplicates articles into a local database, tags them by keyword, and exposes a simple HTTP API for NewsYY-v2.
 
+The detailed design, deployment notes, data model, and integration plan have been consolidated into [../docs/article-source-hub/REFERENCE.md](../docs/article-source-hub/REFERENCE.md).
+
 ## Development
 
 ```bash
@@ -18,6 +20,15 @@ Default service URL:
 
 ```text
 http://127.0.0.1:3200
+```
+
+Useful commands:
+
+```bash
+npm run seed
+npm run collect
+npm run tag
+npm run typecheck
 ```
 
 ## API
@@ -49,3 +60,7 @@ WECHAT_EXPORTER_AUTH_KEY=your-auth-key
 ```
 
 The first version only collects article list metadata. Full body download can be enabled later when the private proxy node is stable.
+
+## Boundary
+
+Article Source Hub only provides article candidates. NewsYY-v2 remains responsible for user preferences, brief generation, email sending, history, and the admin console.

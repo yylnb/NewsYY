@@ -1,0 +1,236 @@
+# NewsYY-v2
+
+NewsYY-v2 是一个 AI 每日晨报项目。它把新闻检索、AI 写作、HTML 邮件渲染、邮件发送、用户偏好、发送记录和运营后台串成一条完整链路，让用户可以每天收到一封结构化中文晨报。
+
+当前项目已经不是最初的单按钮原型，而是一个小型产品雏形：前端用 Next.js 提供控制台页面，后端用独立 Node HTTP 服务承载 API，数据库用 PostgreSQL + Prisma 保存用户、会话、偏好和发送记录。
+
+## 项目定位
+
+NewsYY-v2 负责最终用户体验：
+
+- 用户登录、订阅状态和退订。
+- 用户偏好问卷和个性化晨报配置。
+- 晨报生成、邮件发送和发送记录。
+- 历史页和后台运维页。
+
+仓库里的 `article-source-hub/` 是独立子项目，定位是“文章来源池”。它负责采集 RSS 和微信公众号文章、入库去重、打标签并提供文章查询 API。它可以服务 NewsYY-v2，但不和主应用强绑定。
+
+## 当前能力
+
+- 手动发送：在首页触发今日晨报发送。
+- AI 生成：基于搜索结果生成稳定 JSON，再渲染为邮件内容。
+- 邮件投递：通过 Resend 发送 HTML 邮件。
+- 用户系统：邮箱验证码登录、密码登录、会话 token、订阅启停和退订链接。
+- 偏好设置：主题、关键词、排除词、内容风格、常看来源。
+- 定时发送：`npm run send:scheduled` 支持每日自动发送、失败重试和同日去重。
+- 历史记录：查看最近发送、失败阶段、错误码、邮件 ID 和晨报内容。
+- 管理后台：查看用户数、成功率、健康检查、失败日志和基于历史内容手动重发。
+- 文章来源池：`article-source-hub/` 支持 RSS / WeChat 采集、规则打标和文章查询 API。
+
+## 技术栈
+
+- 前端：Next.js 15、React 19、TypeScript
+- 后端：Node.js 原生 HTTP server、TypeScript transform types
+- 数据库：PostgreSQL、Prisma 7
+- 邮件：Resend
+- 搜索：智谱搜索，后续可接 SearXNG 和 Article Source Hub
+- 生成：DeepSeek
+- 样式：全局 CSS + design tokens
+
+## 运行方式
+
+安装依赖：
+
+```bash
+npm install
+```
+
+分别启动前后端：
+
+```bash
+npm run dev
+npm run dev:backend
+```
+
+或同时启动：
+
+```bash
+npm run dev:all
+```
+
+默认地址：
+
+- 首页：`http://localhost:3000`
+- 历史页：`http://localhost:3000/history`
+- 偏好页：`http://localhost:3000/preferences`
+- 后台页：`http://localhost:3000/admin`
+- 后端：`http://localhost:3001`
+- 健康检查：`http://localhost:3001/api/health`
+
+Windows PowerShell 如果拦截 `npm.ps1`，使用 `npm.cmd run <script>`。
+
+## 环境变量
+
+复制 `.env.example` 为 `.env` 后填写真实值：
+
+```env
+RESEND_API_KEY=
+ZHIPU_API_KEY=
+DEEPSEEK_API_KEY=
+DEEPSEEK_MODEL=deepseek-v4-flash
+ZHIPU_SEARCH_ENGINE=search_std
+TEST_RECIPIENT_EMAIL=your-email@example.com
+SCHEDULED_RECIPIENT_EMAIL=your-email@example.com
+SCHEDULED_SEND_MAX_ATTEMPTS=3
+SCHEDULED_SEND_RETRY_DELAY_MS=60000
+EMAIL_FROM=Daily Brief <brief@example.com>
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/newsyy_v2?schema=public
+AUTH_SECRET=replace-with-a-long-random-string
+ADMIN_API_TOKEN=replace-with-a-long-random-string
+USE_MOCK_SERVICES=false
+BACKEND_PORT=3001
+BACKEND_PUBLIC_URL=http://localhost:3001
+FRONTEND_ORIGIN=http://localhost:3000
+NEXT_PUBLIC_API_BASE_URL=http://localhost:3001
+```
+
+关键说明：
+
+- `AUTH_SECRET` 用于验证码和会话 token 的哈希盐，修改后旧会话会失效。
+- `ADMIN_API_TOKEN` 是后台页面的独立管理员令牌，不复用普通用户登录态。
+- `USE_MOCK_SERVICES=true` 可跳过真实供应商调用，适合本地 UI 和 API 联调。
+- `DATABASE_URL` 要先确认指向安全的本地或开发库，再运行迁移。
+
+## 常用命令
+
+```bash
+npm run typecheck
+npm run build
+npm run db:generate
+npm run db:migrate
+npm run db:studio
+npm run send:scheduled
+```
+
+数据库相关约束：
+
+- 修改 `prisma/schema.prisma` 后需要执行 `npm run db:generate`。
+- `npm run db:migrate` 会修改数据库结构，执行前确认 `DATABASE_URL`。
+- 定时脚本依赖数据库记录去重；缺少 `DATABASE_URL` 时不应自动发送。
+
+## 核心流程
+
+手动发送：
+
+```text
+前端首页
+  -> POST /api/send-brief
+  -> 校验用户或收件邮箱
+  -> 搜索候选新闻
+  -> DeepSeek 生成晨报 JSON
+  -> 渲染 HTML 邮件
+  -> Resend 发送
+  -> 写入 SendRecord
+  -> 前端展示结果和预览
+```
+
+定时发送：
+
+```text
+cron / 手动执行 npm run send:scheduled
+  -> 查找 active 用户
+  -> 检查当天同邮箱是否已成功发送
+  -> 有限重试
+  -> 使用稳定 Resend 幂等键
+  -> 写入发送记录
+```
+
+偏好生成：
+
+```text
+用户主题和关键词
+  -> 选择中性搜索模板
+  -> 本地过滤排除词
+  -> 本地排序关注词
+  -> DeepSeek 写作 prompt 承载风格和偏好
+```
+
+这里的边界很重要：用户自由输入不直接拼进外部搜索 query，避免触发供应商风控。
+
+## 主要 API
+
+普通接口：
+
+- `GET /api/health`
+- `POST /api/send-brief`
+- `GET /api/send-records`
+- `GET /api/send-records/:runId`
+
+认证和用户：
+
+- `POST /api/auth/request-code`
+- `POST /api/auth/verify-code`
+- `POST /api/auth/login-password`
+- `POST /api/auth/set-password`
+- `GET /api/me`
+- `POST /api/subscription`
+- `GET /api/unsubscribe?token=...`
+
+偏好：
+
+- `GET /api/preferences`
+- `POST /api/preferences`
+- `POST /api/preferences/suggestions`
+
+后台：
+
+- `GET /api/admin/overview`
+- `GET /api/admin/send-records`
+- `GET /api/admin/send-records/:runId`
+- `POST /api/admin/resend`
+
+## 目录结构
+
+- `app/`：Next.js 页面入口。
+- `components/`：首页、历史页、偏好页和后台控制台组件。
+- `backend/`：独立 Node HTTP 后端。
+- `lib/brief/`：晨报生成、搜索、发送记录和时间工具。
+- `lib/auth/`：登录、会话、订阅和偏好服务。
+- `lib/admin/`：后台鉴权、指标、失败日志和重发服务。
+- `lib/email/`：邮件 HTML 渲染。
+- `lib/vendors/`：智谱、DeepSeek、Resend、SearXNG 等外部服务适配。
+- `prisma/`：主项目数据库 schema 和迁移。
+- `scripts/`：定时发送脚本和开发辅助脚本。
+- `styles/`：设计 token 和全局样式。
+- `article-source-hub/`：文章来源池独立子项目。
+- `docs/`：规划、接口、设计和历史记录文档。
+
+## 文档索引
+
+重要入口：
+
+- [开发经验记录](EXPERIENCE.md)
+- [项目介绍](docs/planning/OVERVIEW.md)
+- [开发计划](docs/planning/PLAN.md)
+- [接口约定](docs/api/api-contract.md)
+- [Prompt 设计](docs/design/PROMPT_DESIGN.md)
+- [前端样式指南](docs/design/frontend-style.md)
+- [视觉设计记录](docs/design/STYLE_DESIGN-2.md)
+- [Article Source Hub 参考](docs/article-source-hub/REFERENCE.md)
+
+开发流水：
+
+- [第 1 轮开发记录](docs/history/CHAT-1.md)
+- [第 2 轮开发记录](docs/history/CHAT-2.md)
+- [第 3 轮开发记录](docs/history/CHAT-3.md)
+- [第 4 轮开发记录](docs/history/CHAT-4.md)
+- [第 5 轮开发记录](docs/history/CHAT-5.md)
+- [第 6 轮开发记录](docs/history/CHAT-6.md)
+
+## 当前注意事项
+
+- 根目录保留 `README.MD` 和 `EXPERIENCE.md`，其他长期文档放在 `docs/`。
+- 中文文档在 Windows PowerShell 中读取时建议显式使用 `-Encoding utf8`。
+- 后端是独立服务，前端依赖 `NEXT_PUBLIC_API_BASE_URL` 指向它。
+- 管理后台需要 `.env` 里的 `ADMIN_API_TOKEN`。
+- Article Source Hub 使用独立 Prisma schema：`article_source_hub`，不要直接用它的 Prisma schema 推送主项目 `public` schema。

@@ -1,0 +1,245 @@
+# Article Source Hub 参考
+
+Article Source Hub 是 NewsYY-v2 仓库内的独立子项目，定位是“文章来源池”和“文章情报库”。它的核心思路是先从可信来源定时采集文章，入库去重并打标签，再给 NewsYY-v2 这样的上层产品提供稳定查询 API。
+
+## 项目边界
+
+Article Source Hub 负责：
+
+- 管理来源列表。
+- 采集 RSS 和微信公众号文章。
+- 规范化标题、URL、发布时间、摘要和正文。
+- 生成去重键，避免重复入库。
+- 根据关键词字典做规则标签。
+- 提供文章查询 API。
+- 记录采集运行状态和错误。
+
+它不负责：
+
+- 生成最终晨报文案。
+- 管理 NewsYY-v2 用户和偏好。
+- 发送邮件。
+- 暴露微信公众号登录态。
+
+NewsYY-v2 仍负责用户体验、晨报生成和邮件发送。Article Source Hub 只提供更稳定的候选文章输入。
+
+## 架构原则
+
+来源和关键词解耦：
+
+```text
+来源负责产出文章
+文章负责承载内容
+标签负责连接关键词
+```
+
+采集链路和查询链路分离：
+
+```text
+后台定时采集
+  -> 入库去重
+  -> 打标签
+  -> 查询 API
+  -> NewsYY-v2 生成晨报
+```
+
+微信公众号只作为后台采集源，不进入用户实时请求路径。`wechat-article-exporter` 依赖登录态和 `X-Auth-Key`，适合定时采集，不适合作为晨报生成时的强依赖。
+
+## 当前实现状态
+
+子项目目录：
+
+```text
+article-source-hub/
+```
+
+已实现：
+
+- Hono HTTP 服务，默认端口 `3200`
+- PostgreSQL + Prisma
+- 独立 schema：`article_source_hub`
+- `Source`、`Article`、`Tag`、`ArticleTag`、`CollectionRun`
+- RSS collector
+- WeChat collector
+- 规则标签器
+- seed 脚本
+- 采集脚本
+- 查询 API
+
+默认接口：
+
+```http
+GET /health
+GET /api/sources
+POST /api/seed
+POST /api/collect/run
+GET /api/articles/search?keyword=OpenAI&since=24h&limit=20
+GET /api/articles/by-tag?tag=OpenAI&since=24h&limit=20
+```
+
+当 `ARTICLE_HUB_API_KEY` 存在时，`/api/*` 接口需要：
+
+```http
+X-Article-Hub-Key: <key>
+```
+
+## 本地运行
+
+```bash
+cd article-source-hub
+cp .env.example .env
+npm install
+npm run db:generate
+npm run db:push
+npm run seed
+npm run dev
+```
+
+常用命令：
+
+```bash
+npm run seed
+npm run collect
+npm run tag
+npm run typecheck
+```
+
+健康检查：
+
+```bash
+curl http://127.0.0.1:3200/health
+```
+
+## 环境变量
+
+```env
+ARTICLE_HUB_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/newsyy_v2?schema=article_source_hub
+PORT=3200
+ARTICLE_HUB_API_KEY=replace-with-a-long-random-string
+WECHAT_EXPORTER_BASE_URL=http://127.0.0.1:3100
+WECHAT_EXPORTER_AUTH_KEY=your-wechat-exporter-key
+```
+
+建议把主项目的 `DATABASE_URL` 留给 NewsYY-v2，Article Source Hub 使用 `ARTICLE_HUB_DATABASE_URL` 指向自己的 schema。不要让 Article Source Hub 的 Prisma schema 直接操作主项目 `public` schema。
+
+## 数据模型
+
+核心模型：
+
+- `Source`：来源配置，包含类型、优先级、主页、配置 JSON 和最近采集状态。
+- `Article`：规范化文章，包含标题、URL、canonical URL、去重键、来源、发布时间、摘要、正文和原始 payload。
+- `Tag`：标签字典，包含名称、slug、类型和别名。
+- `ArticleTag`：文章与标签关联，记录 method、confidence 和 reason。
+- `CollectionRun`：每次采集任务状态，记录 fetched、inserted、updated、skipped、failed 等统计。
+
+去重优先级：
+
+1. URL 标准化后精确匹配。
+2. canonical URL 匹配。
+3. 同来源同标题同日期匹配。
+
+微信文章建议使用去跟踪参数后的文章 URL 生成 `dedupeKey`。
+
+## WeChat 侧车
+
+微信公众号采集依赖私有 `wechat-article-exporter`：
+
+```text
+Article Source Hub -> http://127.0.0.1:3100 -> wechat-article-exporter
+```
+
+推荐只监听本机：
+
+```bash
+sudo docker run -d --restart always \
+  --name wechat-article-exporter \
+  -e NODE_TLS_REJECT_UNAUTHORIZED=0 \
+  -p 127.0.0.1:3100:3000 \
+  -v /opt/wechat-article-exporter/.data:/app/.data \
+  ghcr.io/wechat-article/wechat-article-exporter:latest
+```
+
+本机调试远端服务时，用 SSH 或 FinalShell 做端口转发：
+
+```text
+本机 127.0.0.1:3100 -> 云服务器 127.0.0.1:3100
+```
+
+`WECHAT_EXPORTER_AUTH_KEY` 过期时，只应影响微信采集任务。NewsYY-v2 接入后仍要保留搜索 API fallback，不能因为微信侧车失效导致晨报整体不可用。
+
+## 部署建议
+
+生产环境建议拆成三个服务：
+
+```text
+NewsYY-v2                 127.0.0.1:3000 / 3001
+Article Source Hub        127.0.0.1:3200
+wechat-article-exporter   127.0.0.1:3100
+PostgreSQL                127.0.0.1:5432
+```
+
+只对公网暴露 NewsYY-v2。Article Source Hub、wechat-article-exporter 和 PostgreSQL 默认不对公网开放。
+
+推荐任务时间：
+
+```text
+04:30 检查外部凭证
+05:00 采集 RSS
+05:10 采集微信公众号
+05:40 规则打标
+06:00 NewsYY-v2 生成日报
+```
+
+至少备份：
+
+- PostgreSQL 数据库。
+- `wechat-article-exporter` 的 `.data` 目录。
+- 来源配置。
+- 标签字典。
+
+## 与 NewsYY-v2 的接入方式
+
+NewsYY-v2 后续可增加：
+
+```env
+ARTICLE_SOURCE_HUB_BASE_URL=http://127.0.0.1:3200
+ARTICLE_SOURCE_HUB_API_KEY=replace-with-a-long-random-string
+```
+
+生成流程：
+
+```text
+用户关键词
+  -> 请求 Article Source Hub /api/articles/search
+  -> 如果文章足够，直接交给晨报生成
+  -> 如果不足，再调用智谱搜索补充
+  -> 统一去重和排序
+  -> DeepSeek 生成晨报
+```
+
+用户界面不需要展示“智谱 / 公众号 / RSS”这种技术差异，只展示文章来源名和链接。
+
+## 已验证经验
+
+- 同库多项目必须用独立 schema 隔离。Article Source Hub 当前使用 `article_source_hub`，避免 `db push` 误删 NewsYY-v2 的 `public` 表。
+- Prisma URL 里的 `schema=` 不一定足够，schema 文件里也需要 `schemas = ["article_source_hub"]` 和模型级 `@@schema("article_source_hub")`。
+- `wechat-article-exporter` 返回文章列表时实际字段可能是 `articles`，不要只按直觉兼容 `list` 或 `items`。
+- PowerShell JSON 显示乱码不代表 API 返回乱码，必要时用 Node fetch 或浏览器交叉验证。
+- `127.0.0.1` 永远是当前机器；云服务器本机端口需要 SSH/FinalShell 隧道转发到本机。
+
+## 后续路线
+
+优先级最高：
+
+1. 把 Article Source Hub 接入 NewsYY-v2 的搜索 provider。
+2. 文章不足时继续回退智谱搜索。
+3. 增加来源可信度和新鲜度排序。
+4. 增加采集任务告警。
+
+暂缓：
+
+- 完整管理后台。
+- 复杂 AI 标签。
+- 向量搜索。
+- 全网网页爬虫。
+- 多租户权限。
