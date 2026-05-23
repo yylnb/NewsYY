@@ -445,9 +445,8 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         </section>
       ) : null}
 
-      <main className="admin-grid">
-        <section className="stack-lg">
-          <div className="panel stack-md admin-access-panel">
+      <main className="admin-page-stack">
+        <section className="panel stack-md admin-access-panel">
             <div className="stack-sm">
               <p className="meta-text">Access Control</p>
               <h1 className="section-title">后台入口</h1>
@@ -479,9 +478,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 {pageStatus === "loading" ? "正在加载..." : pageMessage}
               </p>
             </form>
-          </div>
+        </section>
 
-          <section className="panel stack-md source-config-panel">
+        <section className="panel stack-md source-config-panel">
             <div className="admin-section-toolbar">
               <div className="stack-sm">
                 <p className="meta-text">Source Pools</p>
@@ -492,7 +491,10 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
             <form className="source-config-form" onSubmit={saveSourceConfig}>
               <div className="admin-section-toolbar">
-                <h3 className="section-title">公众号池</h3>
+                <div className="stack-sm">
+                  <h3 className="section-title">公众号池</h3>
+                  <p className="body-copy">Fake ID 是微信公众号内部账号标识。留空时系统会按账号名查询；如果同名账号容易匹配错，再手动填写。页数表示每次最多抓取多少页历史文章，每页约 20 篇，建议 1 到 2 页。</p>
+                </div>
                 <button className="secondary-button state-transition" type="button" onClick={addWechatSourceRow} disabled={!adminToken}>
                   添加公众号
                 </button>
@@ -509,21 +511,23 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                     />
                   </label>
                   <label className="stack-sm">
-                    <span className="field-label">Fake ID</span>
+                    <span className="field-label">Fake ID（可选）</span>
                     <input
                       className="text-input"
                       value={row.fakeid}
                       onChange={(event) => updateWechatSourceRow(row.id, { fakeid: event.target.value })}
-                      placeholder="可选"
+                      placeholder="自动查询不到时填写"
                     />
+                    <span className="helper-text">公众号内部 ID，不是微信号。</span>
                   </label>
                   <label className="stack-sm">
                     <span className="field-label">优先级</span>
                     <input className="text-input" value={row.priority} onChange={(event) => updateWechatSourceRow(row.id, { priority: event.target.value })} />
                   </label>
                   <label className="stack-sm">
-                    <span className="field-label">页数</span>
+                    <span className="field-label">采集页数</span>
                     <input className="text-input" value={row.maxPagesPerRun} onChange={(event) => updateWechatSourceRow(row.id, { maxPagesPerRun: event.target.value })} />
+                    <span className="helper-text">每页约 20 篇，最大 5。</span>
                   </label>
                   <label className="checkbox-row">
                     <input type="checkbox" checked={row.enabled} onChange={(event) => updateWechatSourceRow(row.id, { enabled: event.target.checked })} />
@@ -584,11 +588,11 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 {sourceConfigMessage}
               </p>
             </form>
-          </section>
+        </section>
 
-          {overview ? (
-            <>
-              <section className="panel stack-md">
+        {overview ? (
+          <>
+            <section className="panel stack-md">
                 <div className="stack-sm">
                   <p className="meta-text">Overview</p>
                   <h2 className="section-title">运营概览</h2>
@@ -611,9 +615,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                   <Detail label="待完成记录" value={String(overview.pendingSends)} />
                   <Detail label="24h 失败" value={String(overview.recent24h.failed)} />
                 </div>
-              </section>
+            </section>
 
-              <section className="panel stack-md">
+            <section className="panel stack-md">
                 <div className="stack-sm">
                   <p className="meta-text">Health</p>
                   <h2 className="section-title">环境健康检查</h2>
@@ -629,9 +633,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                     </div>
                   ))}
                 </div>
-              </section>
+            </section>
 
-              <section className="panel stack-md">
+            <section className="panel stack-md">
                 <div className="stack-sm">
                   <p className="meta-text">Failure Patterns</p>
                   <h2 className="section-title">高频失败原因</h2>
@@ -656,52 +660,26 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                     </div>
                   )}
                 </div>
-              </section>
-            </>
-          ) : null}
+            </section>
+          </>
+        ) : null}
 
-          <section className="panel stack-md">
-            <div className="admin-section-toolbar">
-              <div className="stack-sm">
-                <p className="meta-text">Recent Runs</p>
-                <h2 className="section-title">最近发送记录</h2>
+        <section className="panel stack-md">
+          <div className="admin-section-toolbar">
+            <div className="stack-sm">
+              <p className="meta-text">Runs</p>
+              <h2 className="section-title">发送记录</h2>
+            </div>
+          </div>
+
+          <div className="admin-record-grid">
+            <section className="stack-md">
+              <div className="admin-section-toolbar">
+                <h3 className="section-title">最近发送</h3>
+                <span className="status-pill" data-status="pending">{recentRecords.length} 条</span>
               </div>
-              <span className="status-pill" data-status="pending">{recentRecords.length} 条</span>
-            </div>
-
-            <div className="admin-list">
-              {recentRecords.map((record) => (
-                <button
-                  key={record.runId}
-                  type="button"
-                  className="history-row state-transition"
-                  data-active={record.runId === selectedSummary?.runId}
-                  onClick={() => setSelectedRunId(record.runId)}
-                >
-                  <span className="status-pill" data-status={record.status}>
-                    {record.status}
-                  </span>
-                  <span>
-                    <strong>{record.recipientEmail}</strong>
-                    <span className="meta-text">{formatDateTime(record.requestedAt)}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="panel stack-md">
-            <div className="admin-section-toolbar">
-              <div className="stack-sm">
-                <p className="meta-text">Failure Log</p>
-                <h2 className="section-title">失败日志</h2>
-              </div>
-              <span className="status-pill" data-status={failedRecords.length ? "failed" : "sent"}>{failedRecords.length} 条</span>
-            </div>
-
-            <div className="admin-list">
-              {failedRecords.length ? (
-                failedRecords.map((record) => (
+              <div className="admin-list">
+                {recentRecords.map((record) => (
                   <button
                     key={record.runId}
                     type="button"
@@ -709,22 +687,50 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                     data-active={record.runId === selectedSummary?.runId}
                     onClick={() => setSelectedRunId(record.runId)}
                   >
-                    <span className="status-pill" data-status="failed">
-                      {record.errorCode ?? "FAILED"}
+                    <span className="status-pill" data-status={record.status}>
+                      {record.status}
                     </span>
                     <span>
                       <strong>{record.recipientEmail}</strong>
-                      <span className="meta-text">{record.errorMessage ?? "无错误说明"}</span>
+                      <span className="meta-text">{formatDateTime(record.requestedAt)}</span>
                     </span>
                   </button>
-                ))
-              ) : (
-                <div className="status-message" data-status="success">
-                  目前没有失败日志。
-                </div>
-              )}
-            </div>
-          </section>
+                ))}
+              </div>
+            </section>
+
+            <section className="stack-md">
+              <div className="admin-section-toolbar">
+                <h3 className="section-title">失败日志</h3>
+                <span className="status-pill" data-status={failedRecords.length ? "failed" : "sent"}>{failedRecords.length} 条</span>
+              </div>
+              <div className="admin-list">
+                {failedRecords.length ? (
+                  failedRecords.map((record) => (
+                    <button
+                      key={record.runId}
+                      type="button"
+                      className="history-row state-transition"
+                      data-active={record.runId === selectedSummary?.runId}
+                      onClick={() => setSelectedRunId(record.runId)}
+                    >
+                      <span className="status-pill" data-status="failed">
+                        {record.errorCode ?? "FAILED"}
+                      </span>
+                      <span>
+                        <strong>{record.recipientEmail}</strong>
+                        <span className="meta-text">{record.errorMessage ?? "无错误说明"}</span>
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="status-message" data-status="success">
+                    目前没有失败日志。
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
         </section>
 
         <section className="panel stack-md admin-detail-panel">

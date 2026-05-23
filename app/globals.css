@@ -1073,6 +1073,12 @@ a.secondary-button:hover {
   margin-top: var(--space-6);
 }
 
+.admin-page-stack {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+
 .admin-status-strip {
   display: grid;
   gap: var(--space-3);
@@ -1173,12 +1179,17 @@ a.secondary-button:hover {
 
 .source-config-row {
   align-items: end;
+  background: rgb(255 249 238 / 0.48);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   display: grid;
   gap: var(--space-3);
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: minmax(12rem, 1.2fr) minmax(12rem, 1.25fr) 6rem 6rem auto auto;
   padding: var(--space-3);
+}
+
+.source-config-panel .source-config-row:has(input[placeholder*="rss"]) {
+  grid-template-columns: minmax(12rem, 0.8fr) minmax(18rem, 1.8fr) 6rem auto auto;
 }
 
 .source-config-textarea {
@@ -1199,6 +1210,12 @@ a.secondary-button:hover {
   display: flex;
   gap: var(--space-3);
   justify-content: space-between;
+}
+
+.admin-record-grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
 }
 
 .history-row {
@@ -1346,23 +1363,12 @@ a.secondary-button:hover {
     grid-template-columns: minmax(20rem, 0.85fr) minmax(0, 1.35fr);
   }
 
-  .admin-grid {
-    grid-template-columns: minmax(22rem, 0.9fr) minmax(0, 1.3fr);
-  }
-
   .preference-wizard-layout {
     grid-template-columns: minmax(15rem, 0.42fr) minmax(0, 1fr);
   }
 
   .history-list-panel,
   .send-card {
-    position: sticky;
-    top: 6.5rem;
-  }
-
-  .admin-detail-panel {
-    max-height: calc(100vh - 7rem);
-    overflow: auto;
     position: sticky;
     top: 6.5rem;
   }
@@ -1488,6 +1494,7 @@ a.secondary-button:hover {
   .topic-choice-grid,
   .large-topic-grid,
   .keyword-group-grid,
+  .admin-record-grid,
   .source-config-row,
   .preference-ai-box,
   .preference-grid,
