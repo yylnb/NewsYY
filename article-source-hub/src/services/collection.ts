@@ -1,6 +1,7 @@
 import { collectRssSource } from "../collectors/rss.ts";
 import { collectWechatSource } from "../collectors/wechat.ts";
 import { getPrismaClient } from "../db/prisma.ts";
+import { assessPendingArticles } from "./assessment.ts";
 import { tagAllArticlesWithRules } from "../taggers/rule-tagger.ts";
 import type { RawArticleCandidate, SourceType } from "../types.ts";
 import { getErrorMessage } from "../utils/errors.ts";
@@ -18,6 +19,7 @@ export type CollectionResult = {
     failedCount: number;
     errorMessage?: string;
   }>;
+  assessment: Awaited<ReturnType<typeof assessPendingArticles>>;
   tagging: Awaited<ReturnType<typeof tagAllArticlesWithRules>>;
 };
 
@@ -109,6 +111,7 @@ export async function runCollection(input: { sourceId?: string } = {}): Promise<
 
   return {
     runs,
+    assessment: await assessPendingArticles(),
     tagging: await tagAllArticlesWithRules(),
   };
 }
