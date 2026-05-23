@@ -33,7 +33,7 @@ export async function upsertArticleCandidates(candidates: RawArticleCandidate[])
     try {
       const existing = await prisma.article.findUnique({
         where: { dedupeKey: article.dedupeKey },
-        select: { id: true },
+        select: { id: true, assessmentStatus: true },
       });
       const rawPayloadJson = toJsonInput(article.rawPayload);
 
@@ -50,6 +50,7 @@ export async function upsertArticleCandidates(candidates: RawArticleCandidate[])
             publishedAt: article.publishedAt,
             summary: article.summary,
             contentText: article.contentText,
+            ...getAssessmentResetData(article.assessmentStatus, existing.assessmentStatus),
             ...(rawPayloadJson === undefined ? {} : { rawPayloadJson }),
           },
         });
@@ -68,6 +69,8 @@ export async function upsertArticleCandidates(candidates: RawArticleCandidate[])
             publishedAt: article.publishedAt,
             summary: article.summary,
             contentText: article.contentText,
+            assessmentStatus: article.assessmentStatus,
+            assessmentError: article.assessmentStatus === "missing_content" ? "Article body is required for assessment." : null,
             ...(rawPayloadJson === undefined ? {} : { rawPayloadJson }),
           },
         });
@@ -196,4 +199,22 @@ function toJsonInput(value: unknown): Prisma.InputJsonValue | undefined {
   }
 
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+}
+
+function getAssessmentResetData(nextStatus: "pending" | "missing_content", currentStatus: string) {
+  if (nextStatus === "missing_content") {
+    return {
+      assessmentStatus: "missing_content",
+      assessmentError: "Article body is required for assessment.",
+    };
+  }
+
+  if (currentStatus === "success") {
+    return {};
+  }
+
+  return {
+    assessmentStatus: "pending",
+    assessmentError: null,
+  };
 }

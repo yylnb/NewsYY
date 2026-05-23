@@ -23,6 +23,8 @@ export function normalizeArticle(candidate: RawArticleCandidate): NormalizedArti
 
   const canonicalUrl = normalizeCanonicalUrl(url);
 
+  const contentText = normalizeText(candidate.rawContent);
+
   return {
     sourceId: candidate.sourceId,
     sourceType: candidate.sourceType,
@@ -34,8 +36,9 @@ export function normalizeArticle(candidate: RawArticleCandidate): NormalizedArti
     publishedAt: parsePublishedAt(candidate.publishedAt),
     author: normalizeText(candidate.author),
     summary: normalizeText(candidate.rawSummary),
-    contentText: normalizeText(candidate.rawContent),
+    contentText,
     rawPayload: candidate.rawPayload,
+    assessmentStatus: contentText ? "pending" : "missing_content",
   };
 }
 

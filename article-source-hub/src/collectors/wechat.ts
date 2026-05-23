@@ -130,6 +130,7 @@ function normalizeWechatArticle(
     publishedAt: readString(item, ["update_time", "publish_time", "published_at", "create_time"]),
     author: readString(item, ["author", "author_name"]),
     rawSummary: readString(item, ["digest", "summary", "description"]),
+    rawContent: readString(item, ["content", "content_text", "body", "html", "content_html", "appmsg_content"]),
     rawPayload: item,
   };
 }

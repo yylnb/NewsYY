@@ -49,6 +49,15 @@ model Article {
   language        String?
   freshnessStatus String       @default("unknown")
   qualityScore    Float?
+  aiSummary       String?      @db.Text
+  primaryThemeKey String?
+  scoreImportance Float?
+  scoreTimeliness Float?
+  scoreAccessibility Float?
+  assessmentModel String?
+  assessedAt      DateTime?
+  assessmentStatus String      @default("pending")
+  assessmentError String?      @db.Text
   rawPayloadJson  Json?
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
@@ -58,6 +67,9 @@ model Article {
   @@index([publishedAt])
   @@index([collectedAt])
   @@index([sourceType])
+  @@index([primaryThemeKey])
+  @@index([assessmentStatus])
+  @@index([qualityScore])
   @@schema("article_source_hub")
 }
 

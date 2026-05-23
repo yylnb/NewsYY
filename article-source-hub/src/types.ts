@@ -39,6 +39,7 @@ export type NormalizedArticle = {
   summary?: string;
   contentText?: string;
   rawPayload?: unknown;
+  assessmentStatus: "pending" | "missing_content";
 };
 
 export type ArticleSearchItem = {
@@ -51,5 +52,15 @@ export type ArticleSearchItem = {
   sourceDomain?: string;
   sourceType: string;
   tags: string[];
+};
+
+export type ArticleCandidateItem = ArticleSearchItem & {
+  id: string;
+  aiSummary?: string;
+  primaryThemeKey: string;
+  qualityScore: number;
+  scoreImportance: number;
+  scoreTimeliness: number;
+  scoreAccessibility: number;
 };
 
