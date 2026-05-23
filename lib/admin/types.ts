@@ -1,4 +1,5 @@
 import type { SendBriefResponse, SendRecordDetail, SendRecordSummary } from "../brief/types.ts";
+import type { AdminSourceConfig, ArticleHubSyncResult } from "./source-config.ts";
 
 export type AdminHealthChecks = {
   resend: string;
@@ -12,6 +13,7 @@ export type AdminHealthChecks = {
   adminApiToken: string;
   searchProvider: string;
   searxng: string;
+  articleSourceHub: string;
 };
 
 export type AdminOverview = {
@@ -78,6 +80,27 @@ export type AdminResendResponse =
       ok: true;
       originalRunId: string;
       result: SendBriefResponse;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type AdminSourceConfigResponse =
+  | {
+      ok: true;
+      config: AdminSourceConfig;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type AdminSourceConfigUpdateResponse =
+  | {
+      ok: true;
+      config: AdminSourceConfig;
+      sync: ArticleHubSyncResult;
     }
   | {
       ok: false;

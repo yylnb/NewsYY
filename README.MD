@@ -79,6 +79,10 @@ ZHIPU_API_KEY=
 DEEPSEEK_API_KEY=
 DEEPSEEK_MODEL=deepseek-v4-flash
 ZHIPU_SEARCH_ENGINE=search_std
+SEARCH_PROVIDER=hybrid
+ARTICLE_SOURCE_HUB_BASE_URL=http://127.0.0.1:3200
+ARTICLE_SOURCE_HUB_API_KEY=replace-with-a-long-random-string
+ARTICLE_SOURCE_HUB_MIN_RESULTS=3
 TEST_RECIPIENT_EMAIL=your-email@example.com
 SCHEDULED_RECIPIENT_EMAIL=your-email@example.com
 SCHEDULED_SEND_MAX_ATTEMPTS=3
@@ -99,6 +103,8 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:3001
 - `AUTH_SECRET` 用于验证码和会话 token 的哈希盐，修改后旧会话会失效。
 - `ADMIN_API_TOKEN` 是后台页面的独立管理员令牌，不复用普通用户登录态。
 - `USE_MOCK_SERVICES=true` 可跳过真实供应商调用，适合本地 UI 和 API 联调。
+- `SEARCH_PROVIDER=hybrid` 会优先查询 Article Source Hub，入库文章不足时再回退智谱搜索；也可设为 `article-source-hub`、`zhipu` 或 `searxng`。
+- `ARTICLE_SOURCE_HUB_BASE_URL` 指向本机 Article Source Hub 服务，默认开发地址建议为 `http://127.0.0.1:3200`。
 - `DATABASE_URL` 要先确认指向安全的本地或开发库，再运行迁移。
 
 ## 常用命令
@@ -110,6 +116,7 @@ npm run db:generate
 npm run db:migrate
 npm run db:studio
 npm run send:scheduled
+npm run send:with-collect
 ```
 
 数据库相关约束：
@@ -117,6 +124,8 @@ npm run send:scheduled
 - 修改 `prisma/schema.prisma` 后需要执行 `npm run db:generate`。
 - `npm run db:migrate` 会修改数据库结构，执行前确认 `DATABASE_URL`。
 - 定时脚本依赖数据库记录去重；缺少 `DATABASE_URL` 时不应自动发送。
+- `npm run send:with-collect` 会先调用 Article Source Hub 的 `/api/collect/run` 完成入库和打标，再执行定时日报发送，适合“公众号入库 -> 资源整理 -> 发送日报”的自动化任务。
+- 来源运营配置在 `config/source-config.json`，也可以在 `/admin` 的“关键词来源配置”板块维护；公众号会同步为 Article Source Hub 的 WeChat Source，定向网址会参与主应用搜索补充。
 
 ## 核心流程
 

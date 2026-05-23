@@ -5,8 +5,10 @@ import {
   authenticateAdminRequest,
   getAdminOverview,
   getAdminSendRecord,
+  getAdminSourceConfiguration,
   listAdminSendRecords,
   resendBriefFromRecord,
+  updateAdminSourceConfiguration,
 } from "../lib/admin/service.ts";
 import {
   AuthError,
@@ -200,6 +202,23 @@ export function createBackendServer() {
           return sendJson(response, 200, {
             ok: true,
             overview,
+          });
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/admin/source-config") {
+          const config = await getAdminSourceConfiguration();
+          return sendJson(response, 200, {
+            ok: true,
+            config,
+          });
+        }
+
+        if (request.method === "POST" && requestUrl.pathname === "/api/admin/source-config") {
+          const body = await readJsonBody(request);
+          const result = await updateAdminSourceConfiguration(body);
+          return sendJson(response, 200, {
+            ok: true,
+            ...result,
           });
         }
 

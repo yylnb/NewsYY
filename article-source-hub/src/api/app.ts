@@ -4,6 +4,7 @@ import { getPrismaClient } from "../db/prisma.ts";
 import { searchArticles } from "../services/articles.ts";
 import { runCollection } from "../services/collection.ts";
 import { seedDefaults } from "../services/seed.ts";
+import { syncSourceConfig } from "../services/source-config.ts";
 
 export function createApp() {
   const app = new Hono();
@@ -57,6 +58,13 @@ export function createApp() {
     const result = await runCollection({
       sourceId: typeof body.sourceId === "string" ? body.sourceId : undefined,
     });
+
+    return context.json({ ok: true, ...result });
+  });
+
+  app.post("/api/source-config", async (context) => {
+    const body = await context.req.json().catch(() => ({}));
+    const result = await syncSourceConfig(body);
 
     return context.json({ ok: true, ...result });
   });

@@ -36,6 +36,7 @@ import {
   getSourceDomainForSearch,
   summarizePreferredSources,
 } from "./preferred-sources.ts";
+import { getConfiguredSourceTargetsForKeyword } from "../admin/source-config.ts";
 
 export type SendDailyBriefOptions = {
   idempotencyKey?: string;
@@ -211,7 +212,31 @@ function ensureConfigured(runId: string) {
     throw createFailure(runId, "send", "MISSING_EMAIL_FROM", "缺少 EMAIL_FROM");
   }
 
-  if (!process.env.ZHIPU_API_KEY?.trim()) {
+  const searchProvider = resolveSearchProvider();
+
+  if (searchProvider === "article-source-hub" && !process.env.ARTICLE_SOURCE_HUB_BASE_URL?.trim()) {
+    throw createFailure(
+      runId,
+      "search",
+      "MISSING_ARTICLE_SOURCE_HUB_BASE_URL",
+      "缺少 ARTICLE_SOURCE_HUB_BASE_URL",
+    );
+  }
+
+  if (
+    searchProvider === "hybrid" &&
+    !process.env.ARTICLE_SOURCE_HUB_BASE_URL?.trim() &&
+    !process.env.ZHIPU_API_KEY?.trim()
+  ) {
+    throw createFailure(
+      runId,
+      "search",
+      "ZHIPU_SEARCH_FAILED",
+      "hybrid 搜索至少需要 ARTICLE_SOURCE_HUB_BASE_URL 或 ZHIPU_API_KEY",
+    );
+  }
+
+  if (searchProvider === "zhipu" && !process.env.ZHIPU_API_KEY?.trim()) {
     throw createFailure(runId, "search", "MISSING_ZHIPU_API_KEY", "缺少 ZHIPU_API_KEY");
   }
 
@@ -304,7 +329,10 @@ function buildSearchQueries(date: string, preferences: UserBriefPreferences) {
         buildKeywordQueries(date, keyword, {
           userDirectedSources,
           implicitKeywordSources: getImplicitSourcesForKeyword(keyword, implicitKeywordMatches),
-          topicSuggestedSources,
+          topicSuggestedSources: [
+            ...getConfiguredSourceTargetsForKeyword(keyword),
+            ...topicSuggestedSources,
+          ],
         }),
       ),
       metaSeed: {
@@ -374,13 +402,14 @@ async function searchSectionWithFallback(section: {
       incrementSourceLayerRequests(meta, queryConfig.sourceLayer);
       results = await searchWithConfiguredProvider({
         query: queryConfig.query,
+        keyword: queryConfig.keyword,
         count: 10,
         recencyFilter: queryConfig.recencyFilter,
         contentSize: queryConfig.contentSize,
       });
     } catch (error) {
-      lastError = error instanceof Error ? error : new Error("未知智谱搜索错误");
-      console.error("[zhipu-search] query blocked or failed", {
+      lastError = error instanceof Error ? error : new Error("未知搜索错误");
+      console.error("[daily-brief-search] query blocked or failed", {
         section: section.key,
         query: queryConfig.query,
         recencyFilter: queryConfig.recencyFilter ?? null,

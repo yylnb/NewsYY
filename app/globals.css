@@ -1070,12 +1070,14 @@ a.secondary-button:hover {
   align-items: start;
   display: grid;
   gap: var(--space-6);
+  margin-top: var(--space-6);
 }
 
 .admin-status-strip {
   display: grid;
   gap: var(--space-3);
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  margin-bottom: var(--space-6);
 }
 
 .status-tile {
@@ -1135,6 +1137,7 @@ a.secondary-button:hover {
 .admin-grid > .panel,
 .admin-grid .panel {
   position: relative;
+  padding: var(--space-5);
 }
 
 .history-list-panel::before,
@@ -1161,6 +1164,26 @@ a.secondary-button:hover {
 
 .admin-access-panel {
   align-self: start;
+}
+
+.source-config-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.source-config-row {
+  align-items: end;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  padding: var(--space-3);
+}
+
+.source-config-textarea {
+  min-height: 5rem;
+  resize: vertical;
 }
 
 .admin-section-toolbar {
@@ -1457,6 +1480,7 @@ a.secondary-button:hover {
   .topic-choice-grid,
   .large-topic-grid,
   .keyword-group-grid,
+  .source-config-row,
   .preference-ai-box,
   .preference-grid,
   .preference-summary-grid,

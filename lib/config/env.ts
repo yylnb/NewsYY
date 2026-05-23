@@ -32,6 +32,7 @@ export function getHealthChecks() {
     adminApiToken: isAdminApiTokenConfigured() ? "configured" : "missing",
     searchProvider: getSearchProvider(),
     searxng: getSearxngBaseUrl() ? "configured" : "missing",
+    articleSourceHub: getArticleSourceHubBaseUrl() ? "configured" : "missing",
   };
 }
 
@@ -97,6 +98,10 @@ export function getSearchProvider() {
 
 export function getSearxngBaseUrl() {
   return process.env.SEARXNG_BASE_URL?.trim() ?? "";
+}
+
+export function getArticleSourceHubBaseUrl() {
+  return process.env.ARTICLE_SOURCE_HUB_BASE_URL?.trim() ?? "";
 }
 
 export function getAuthSecret() {

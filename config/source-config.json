@@ -1,0 +1,28 @@
+{
+  "mappings": [
+    {
+      "id": "ai-tech",
+      "keyword": "AI, 科技, OpenAI, 大模型, 人工智能",
+      "wechatAccounts": ["机器之心", "量子位", "甲子光年"],
+      "directedSites": ["openai.com/news", "deepmind.google", "theverge.com", "techcrunch.com"]
+    },
+    {
+      "id": "finance-semiconductor",
+      "keyword": "财经, 半导体, 芯片, 市场, 宏观经济",
+      "wechatAccounts": ["第一财经", "财新", "证券时报"],
+      "directedSites": ["ft.com", "reuters.com/markets", "bloomberg.com", "semianalysis.com"]
+    },
+    {
+      "id": "football",
+      "keyword": "足球, 巴萨, 欧冠, 五大联赛, 转会",
+      "wechatAccounts": ["懂球帝", "足球报"],
+      "directedSites": ["uefa.com", "fifa.com", "the-afc.com", "espn.com/soccer"]
+    },
+    {
+      "id": "world-news",
+      "keyword": "全球, 国际新闻, 政策, 公共事务, 全球要闻",
+      "wechatAccounts": ["央视新闻", "新华社", "环球时报"],
+      "directedSites": ["news.cn", "cctv.com", "reuters.com/world", "bbc.com/news/world"]
+    }
+  ]
+}

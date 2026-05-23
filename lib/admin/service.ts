@@ -14,6 +14,12 @@ import { createRunId } from "../brief/send-daily-brief.ts";
 import { getHealthChecks, getAdminApiToken, getBackendPublicUrl } from "../config/env.ts";
 import { getPrismaClient } from "../db/prisma.ts";
 import { sendWithResend } from "../vendors/resend.ts";
+import {
+  getAdminSourceConfig,
+  saveAdminSourceConfig,
+  syncSourceConfigToArticleHub,
+  type AdminSourceConfig,
+} from "./source-config.ts";
 import type { AdminOverview } from "./types.ts";
 
 export class AdminError extends Error {
@@ -226,6 +232,23 @@ export async function resendBriefFromRecord(originalRunId: string): Promise<Send
 export async function getAdminSendRecord(runId: string) {
   ensureDatabaseConfigured();
   return getSendRecord(runId);
+}
+
+export async function getAdminSourceConfiguration() {
+  return getAdminSourceConfig();
+}
+
+export async function updateAdminSourceConfiguration(input: unknown): Promise<{
+  config: AdminSourceConfig;
+  sync: Awaited<ReturnType<typeof syncSourceConfigToArticleHub>>;
+}> {
+  const config = await saveAdminSourceConfig(input);
+  const sync = await syncSourceConfigToArticleHub(config);
+
+  return {
+    config,
+    sync,
+  };
 }
 
 function summarizeFailureReasons(

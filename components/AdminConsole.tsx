@@ -7,8 +7,17 @@ import type {
   AdminResendResponse,
   AdminSendRecordResponse,
   AdminSendRecordsResponse,
+  AdminSourceConfigResponse,
+  AdminSourceConfigUpdateResponse,
 } from "@/lib/admin/types";
 import type { SendRecordDetail, SendRecordSummary } from "@/lib/brief/types";
+
+type SourceConfigDraftRow = {
+  id: string;
+  keyword: string;
+  wechatAccounts: string;
+  directedSites: string;
+};
 
 export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [adminToken, setAdminToken] = useState("");
@@ -23,6 +32,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [detailStatus, setDetailStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [resendStatus, setResendStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [resendMessage, setResendMessage] = useState("");
+  const [sourceRows, setSourceRows] = useState<SourceConfigDraftRow[]>([]);
+  const [sourceConfigStatus, setSourceConfigStatus] = useState<"idle" | "loading" | "failed">("idle");
+  const [sourceConfigMessage, setSourceConfigMessage] = useState("来源配置会保存到本地 JSON，并同步到 Article Source Hub。");
 
   const selectedSummary = useMemo(
     () =>
@@ -66,7 +78,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         setPageStatus("loading");
         setPageMessage("正在加载后台概览、发送记录和失败日志。");
 
-        const [overviewResponse, recentResponse, failedResponse] = await Promise.all([
+        const [overviewResponse, recentResponse, failedResponse, sourceConfigResponse] = await Promise.all([
           fetch(toApiUrl(apiBaseUrl, "/api/admin/overview"), {
             headers: createAdminHeaders(adminToken),
             cache: "no-store",
@@ -79,13 +91,18 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
             headers: createAdminHeaders(adminToken),
             cache: "no-store",
           }),
+          fetch(toApiUrl(apiBaseUrl, "/api/admin/source-config"), {
+            headers: createAdminHeaders(adminToken),
+            cache: "no-store",
+          }),
         ]);
 
-        const [overviewPayload, recentPayload, failedPayload] = (await Promise.all([
+        const [overviewPayload, recentPayload, failedPayload, sourceConfigPayload] = (await Promise.all([
           overviewResponse.json(),
           recentResponse.json(),
           failedResponse.json(),
-        ])) as [AdminOverviewResponse, AdminSendRecordsResponse, AdminSendRecordsResponse];
+          sourceConfigResponse.json(),
+        ])) as [AdminOverviewResponse, AdminSendRecordsResponse, AdminSendRecordsResponse, AdminSourceConfigResponse];
 
         if (cancelled) {
           return;
@@ -103,9 +120,14 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           throw new Error(failedPayload.message);
         }
 
+        if (!sourceConfigPayload.ok) {
+          throw new Error(sourceConfigPayload.message);
+        }
+
         setOverview(overviewPayload.overview);
         setRecentRecords(recentPayload.records);
         setFailedRecords(failedPayload.records);
+        setSourceRows(sourceConfigPayload.config.mappings.map(toDraftRow));
         setSelectedRunId((current) => current || recentPayload.records[0]?.runId || failedPayload.records[0]?.runId || "");
         setPageStatus("ready");
         setPageMessage("后台数据已更新。");
@@ -201,9 +223,71 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     setFailedRecords([]);
     setSelectedRunId("");
     setSelectedRecord(null);
+    setSourceRows([]);
     setPageStatus("idle");
     setPageMessage("管理员令牌已清除。");
     setResendMessage("");
+    setSourceConfigMessage("来源配置会保存到本地 JSON，并同步到 Article Source Hub。");
+  }
+
+  function updateSourceRow(id: string, key: keyof Omit<SourceConfigDraftRow, "id">, value: string) {
+    setSourceRows((rows) => rows.map((row) => (row.id === id ? { ...row, [key]: value } : row)));
+  }
+
+  function addSourceRow() {
+    setSourceRows((rows) => [
+      ...rows,
+      {
+        id: `source-${Date.now()}`,
+        keyword: "",
+        wechatAccounts: "",
+        directedSites: "",
+      },
+    ]);
+  }
+
+  function removeSourceRow(id: string) {
+    setSourceRows((rows) => rows.filter((row) => row.id !== id));
+  }
+
+  async function saveSourceConfig(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!adminToken) {
+      return;
+    }
+
+    setSourceConfigStatus("loading");
+    setSourceConfigMessage("正在保存并同步来源配置。");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/admin/source-config"), {
+        method: "POST",
+        headers: {
+          ...createAdminHeaders(adminToken),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          mappings: sourceRows.map(fromDraftRow),
+        }),
+      });
+      const payload = (await response.json()) as AdminSourceConfigUpdateResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setSourceRows(payload.config.mappings.map(toDraftRow));
+      setSourceConfigStatus(payload.sync.ok ? "idle" : "failed");
+      setSourceConfigMessage(
+        payload.sync.ok
+          ? `已保存并同步：公众号 ${payload.sync.wechatSourcesUpserted ?? 0} 个，关键词 ${payload.sync.tagsUpserted ?? 0} 组。`
+          : payload.sync.message ?? "配置已保存，但同步到 Article Source Hub 失败。",
+      );
+    } catch (error) {
+      setSourceConfigStatus("failed");
+      setSourceConfigMessage(error instanceof Error ? error.message : "来源配置保存失败");
+    }
   }
 
   async function handleResend() {
@@ -358,6 +442,65 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
               </p>
             </form>
           </div>
+
+          <section className="panel stack-md source-config-panel">
+            <div className="admin-section-toolbar">
+              <div className="stack-sm">
+                <p className="meta-text">Source Config</p>
+                <h2 className="section-title">关键词来源配置</h2>
+                <p className="body-copy">公众号用于采集入库，定向网址用于搜索补充。多个值用逗号或换行分隔。</p>
+              </div>
+              <button className="secondary-button state-transition" type="button" onClick={addSourceRow} disabled={!adminToken}>
+                添加
+              </button>
+            </div>
+
+            <form className="source-config-form" onSubmit={saveSourceConfig}>
+              {sourceRows.map((row) => (
+                <div className="source-config-row" key={row.id}>
+                  <label className="stack-sm">
+                    <span className="field-label">关键词</span>
+                    <textarea
+                      className="text-input source-config-textarea"
+                      value={row.keyword}
+                      onChange={(event) => updateSourceRow(row.id, "keyword", event.target.value)}
+                      placeholder="AI, OpenAI, 大模型"
+                    />
+                  </label>
+                  <label className="stack-sm">
+                    <span className="field-label">公众号</span>
+                    <textarea
+                      className="text-input source-config-textarea"
+                      value={row.wechatAccounts}
+                      onChange={(event) => updateSourceRow(row.id, "wechatAccounts", event.target.value)}
+                      placeholder="机器之心, 量子位"
+                    />
+                  </label>
+                  <label className="stack-sm">
+                    <span className="field-label">定向网址</span>
+                    <textarea
+                      className="text-input source-config-textarea"
+                      value={row.directedSites}
+                      onChange={(event) => updateSourceRow(row.id, "directedSites", event.target.value)}
+                      placeholder="openai.com/news, theverge.com"
+                    />
+                  </label>
+                  <button className="secondary-button state-transition" type="button" onClick={() => removeSourceRow(row.id)}>
+                    删除
+                  </button>
+                </div>
+              ))}
+
+              <div className="button-row">
+                <button className="primary-button state-transition" type="submit" disabled={!adminToken || sourceConfigStatus === "loading"}>
+                  {sourceConfigStatus === "loading" ? "正在保存" : "保存并同步"}
+                </button>
+              </div>
+              <p className="helper-text" data-status={sourceConfigStatus === "failed" ? "error" : "idle"}>
+                {sourceConfigMessage}
+              </p>
+            </form>
+          </section>
 
           {overview ? (
             <>
@@ -692,6 +835,36 @@ function mapHealthStatus(value: string) {
   }
 
   return "pending";
+}
+
+function toDraftRow(mapping: {
+  id: string;
+  keyword: string;
+  wechatAccounts: string[];
+  directedSites: string[];
+}): SourceConfigDraftRow {
+  return {
+    id: mapping.id,
+    keyword: mapping.keyword,
+    wechatAccounts: mapping.wechatAccounts.join("\n"),
+    directedSites: mapping.directedSites.join("\n"),
+  };
+}
+
+function fromDraftRow(row: SourceConfigDraftRow) {
+  return {
+    id: row.id,
+    keyword: row.keyword,
+    wechatAccounts: splitList(row.wechatAccounts),
+    directedSites: splitList(row.directedSites),
+  };
+}
+
+function splitList(value: string) {
+  return value
+    .split(/[,，\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 function toApiUrl(baseUrl: string, pathname: string) {
