@@ -1177,13 +1177,21 @@ a.secondary-button:hover {
   border-radius: var(--radius-md);
   display: grid;
   gap: var(--space-3);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   padding: var(--space-3);
 }
 
 .source-config-textarea {
   min-height: 5rem;
   resize: vertical;
+}
+
+.checkbox-row {
+  align-items: center;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 0.9rem;
+  gap: 8px;
 }
 
 .admin-section-toolbar {

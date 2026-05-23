@@ -12,11 +12,21 @@ import type {
 } from "@/lib/admin/types";
 import type { SendRecordDetail, SendRecordSummary } from "@/lib/brief/types";
 
-type SourceConfigDraftRow = {
+type WechatSourceDraftRow = {
   id: string;
-  keyword: string;
-  wechatAccounts: string;
-  directedSites: string;
+  accountName: string;
+  fakeid: string;
+  enabled: boolean;
+  priority: string;
+  maxPagesPerRun: string;
+};
+
+type WebsiteSourceDraftRow = {
+  id: string;
+  name: string;
+  feedUrl: string;
+  enabled: boolean;
+  priority: string;
 };
 
 export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
@@ -32,7 +42,8 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [detailStatus, setDetailStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [resendStatus, setResendStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [resendMessage, setResendMessage] = useState("");
-  const [sourceRows, setSourceRows] = useState<SourceConfigDraftRow[]>([]);
+  const [wechatSourceRows, setWechatSourceRows] = useState<WechatSourceDraftRow[]>([]);
+  const [websiteSourceRows, setWebsiteSourceRows] = useState<WebsiteSourceDraftRow[]>([]);
   const [sourceConfigStatus, setSourceConfigStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [sourceConfigMessage, setSourceConfigMessage] = useState("来源配置会保存到本地 JSON，并同步到 Article Source Hub。");
 
@@ -127,7 +138,8 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         setOverview(overviewPayload.overview);
         setRecentRecords(recentPayload.records);
         setFailedRecords(failedPayload.records);
-        setSourceRows(sourceConfigPayload.config.mappings.map(toDraftRow));
+        setWechatSourceRows(sourceConfigPayload.config.wechatSources.map(toWechatDraftRow));
+        setWebsiteSourceRows(sourceConfigPayload.config.websiteSources.map(toWebsiteDraftRow));
         setSelectedRunId((current) => current || recentPayload.records[0]?.runId || failedPayload.records[0]?.runId || "");
         setPageStatus("ready");
         setPageMessage("后台数据已更新。");
@@ -223,31 +235,55 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     setFailedRecords([]);
     setSelectedRunId("");
     setSelectedRecord(null);
-    setSourceRows([]);
+    setWechatSourceRows([]);
+    setWebsiteSourceRows([]);
     setPageStatus("idle");
     setPageMessage("管理员令牌已清除。");
     setResendMessage("");
     setSourceConfigMessage("来源配置会保存到本地 JSON，并同步到 Article Source Hub。");
   }
 
-  function updateSourceRow(id: string, key: keyof Omit<SourceConfigDraftRow, "id">, value: string) {
-    setSourceRows((rows) => rows.map((row) => (row.id === id ? { ...row, [key]: value } : row)));
+  function updateWechatSourceRow(id: string, patch: Partial<Omit<WechatSourceDraftRow, "id">>) {
+    setWechatSourceRows((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }
 
-  function addSourceRow() {
-    setSourceRows((rows) => [
+  function updateWebsiteSourceRow(id: string, patch: Partial<Omit<WebsiteSourceDraftRow, "id">>) {
+    setWebsiteSourceRows((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  }
+
+  function addWechatSourceRow() {
+    setWechatSourceRows((rows) => [
       ...rows,
       {
-        id: `source-${Date.now()}`,
-        keyword: "",
-        wechatAccounts: "",
-        directedSites: "",
+        id: `wechat-${Date.now()}`,
+        accountName: "",
+        fakeid: "",
+        enabled: true,
+        priority: "85",
+        maxPagesPerRun: "1",
       },
     ]);
   }
 
-  function removeSourceRow(id: string) {
-    setSourceRows((rows) => rows.filter((row) => row.id !== id));
+  function addWebsiteSourceRow() {
+    setWebsiteSourceRows((rows) => [
+      ...rows,
+      {
+        id: `website-${Date.now()}`,
+        name: "",
+        feedUrl: "",
+        enabled: true,
+        priority: "70",
+      },
+    ]);
+  }
+
+  function removeWechatSourceRow(id: string) {
+    setWechatSourceRows((rows) => rows.filter((row) => row.id !== id));
+  }
+
+  function removeWebsiteSourceRow(id: string) {
+    setWebsiteSourceRows((rows) => rows.filter((row) => row.id !== id));
   }
 
   async function saveSourceConfig(event: React.FormEvent<HTMLFormElement>) {
@@ -268,7 +304,8 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          mappings: sourceRows.map(fromDraftRow),
+          wechatSources: wechatSourceRows.map(fromWechatDraftRow),
+          websiteSources: websiteSourceRows.map(fromWebsiteDraftRow),
         }),
       });
       const payload = (await response.json()) as AdminSourceConfigUpdateResponse;
@@ -277,11 +314,12 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         throw new Error(payload.message);
       }
 
-      setSourceRows(payload.config.mappings.map(toDraftRow));
+      setWechatSourceRows(payload.config.wechatSources.map(toWechatDraftRow));
+      setWebsiteSourceRows(payload.config.websiteSources.map(toWebsiteDraftRow));
       setSourceConfigStatus(payload.sync.ok ? "idle" : "failed");
       setSourceConfigMessage(
         payload.sync.ok
-          ? `已保存并同步：公众号 ${payload.sync.wechatSourcesUpserted ?? 0} 个，关键词 ${payload.sync.tagsUpserted ?? 0} 组。`
+          ? `已保存并同步：公众号 ${payload.sync.wechatSourcesUpserted ?? 0} 个，网站 ${payload.sync.websiteSourcesUpserted ?? 0} 个。`
           : payload.sync.message ?? "配置已保存，但同步到 Article Source Hub 失败。",
       );
     } catch (error) {
@@ -446,46 +484,92 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           <section className="panel stack-md source-config-panel">
             <div className="admin-section-toolbar">
               <div className="stack-sm">
-                <p className="meta-text">Source Config</p>
-                <h2 className="section-title">关键词来源配置</h2>
-                <p className="body-copy">公众号用于采集入库，定向网址用于搜索补充。多个值用逗号或换行分隔。</p>
+                <p className="meta-text">Source Pools</p>
+                <h2 className="section-title">素材来源池</h2>
+                <p className="body-copy">公众号和网站 RSS 分开维护，保存后同步到 Article Source Hub 作为优先入库来源。</p>
               </div>
-              <button className="secondary-button state-transition" type="button" onClick={addSourceRow} disabled={!adminToken}>
-                添加
-              </button>
             </div>
 
             <form className="source-config-form" onSubmit={saveSourceConfig}>
-              {sourceRows.map((row) => (
+              <div className="admin-section-toolbar">
+                <h3 className="section-title">公众号池</h3>
+                <button className="secondary-button state-transition" type="button" onClick={addWechatSourceRow} disabled={!adminToken}>
+                  添加公众号
+                </button>
+              </div>
+              {wechatSourceRows.map((row) => (
                 <div className="source-config-row" key={row.id}>
                   <label className="stack-sm">
-                    <span className="field-label">关键词</span>
-                    <textarea
-                      className="text-input source-config-textarea"
-                      value={row.keyword}
-                      onChange={(event) => updateSourceRow(row.id, "keyword", event.target.value)}
-                      placeholder="AI, OpenAI, 大模型"
+                    <span className="field-label">账号名</span>
+                    <input
+                      className="text-input"
+                      value={row.accountName}
+                      onChange={(event) => updateWechatSourceRow(row.id, { accountName: event.target.value })}
+                      placeholder="机器之心"
                     />
                   </label>
                   <label className="stack-sm">
-                    <span className="field-label">公众号</span>
-                    <textarea
-                      className="text-input source-config-textarea"
-                      value={row.wechatAccounts}
-                      onChange={(event) => updateSourceRow(row.id, "wechatAccounts", event.target.value)}
-                      placeholder="机器之心, 量子位"
+                    <span className="field-label">Fake ID</span>
+                    <input
+                      className="text-input"
+                      value={row.fakeid}
+                      onChange={(event) => updateWechatSourceRow(row.id, { fakeid: event.target.value })}
+                      placeholder="可选"
                     />
                   </label>
                   <label className="stack-sm">
-                    <span className="field-label">定向网址</span>
-                    <textarea
-                      className="text-input source-config-textarea"
-                      value={row.directedSites}
-                      onChange={(event) => updateSourceRow(row.id, "directedSites", event.target.value)}
-                      placeholder="openai.com/news, theverge.com"
+                    <span className="field-label">优先级</span>
+                    <input className="text-input" value={row.priority} onChange={(event) => updateWechatSourceRow(row.id, { priority: event.target.value })} />
+                  </label>
+                  <label className="stack-sm">
+                    <span className="field-label">页数</span>
+                    <input className="text-input" value={row.maxPagesPerRun} onChange={(event) => updateWechatSourceRow(row.id, { maxPagesPerRun: event.target.value })} />
+                  </label>
+                  <label className="checkbox-row">
+                    <input type="checkbox" checked={row.enabled} onChange={(event) => updateWechatSourceRow(row.id, { enabled: event.target.checked })} />
+                    启用
+                  </label>
+                  <button className="secondary-button state-transition" type="button" onClick={() => removeWechatSourceRow(row.id)}>
+                    删除
+                  </button>
+                </div>
+              ))}
+
+              <div className="admin-section-toolbar">
+                <h3 className="section-title">网站池</h3>
+                <button className="secondary-button state-transition" type="button" onClick={addWebsiteSourceRow} disabled={!adminToken}>
+                  添加网站
+                </button>
+              </div>
+              {websiteSourceRows.map((row) => (
+                <div className="source-config-row" key={row.id}>
+                  <label className="stack-sm">
+                    <span className="field-label">名称</span>
+                    <input
+                      className="text-input"
+                      value={row.name}
+                      onChange={(event) => updateWebsiteSourceRow(row.id, { name: event.target.value })}
+                      placeholder="OpenAI News"
                     />
                   </label>
-                  <button className="secondary-button state-transition" type="button" onClick={() => removeSourceRow(row.id)}>
+                  <label className="stack-sm">
+                    <span className="field-label">RSS / RSSHub URL</span>
+                    <input
+                      className="text-input"
+                      value={row.feedUrl}
+                      onChange={(event) => updateWebsiteSourceRow(row.id, { feedUrl: event.target.value })}
+                      placeholder="https://openai.com/news/rss.xml"
+                    />
+                  </label>
+                  <label className="stack-sm">
+                    <span className="field-label">优先级</span>
+                    <input className="text-input" value={row.priority} onChange={(event) => updateWebsiteSourceRow(row.id, { priority: event.target.value })} />
+                  </label>
+                  <label className="checkbox-row">
+                    <input type="checkbox" checked={row.enabled} onChange={(event) => updateWebsiteSourceRow(row.id, { enabled: event.target.checked })} />
+                    启用
+                  </label>
+                  <button className="secondary-button state-transition" type="button" onClick={() => removeWebsiteSourceRow(row.id)}>
                     删除
                   </button>
                 </div>
@@ -837,34 +921,59 @@ function mapHealthStatus(value: string) {
   return "pending";
 }
 
-function toDraftRow(mapping: {
+function toWechatDraftRow(source: {
   id: string;
-  keyword: string;
-  wechatAccounts: string[];
-  directedSites: string[];
-}): SourceConfigDraftRow {
+  accountName: string;
+  fakeid?: string;
+  enabled: boolean;
+  priority: number;
+  maxPagesPerRun: number;
+}): WechatSourceDraftRow {
   return {
-    id: mapping.id,
-    keyword: mapping.keyword,
-    wechatAccounts: mapping.wechatAccounts.join("\n"),
-    directedSites: mapping.directedSites.join("\n"),
+    id: source.id,
+    accountName: source.accountName,
+    fakeid: source.fakeid ?? "",
+    enabled: source.enabled,
+    priority: String(source.priority),
+    maxPagesPerRun: String(source.maxPagesPerRun),
   };
 }
 
-function fromDraftRow(row: SourceConfigDraftRow) {
+function toWebsiteDraftRow(source: {
+  id: string;
+  name: string;
+  feedUrl: string;
+  enabled: boolean;
+  priority: number;
+}): WebsiteSourceDraftRow {
+  return {
+    id: source.id,
+    name: source.name,
+    feedUrl: source.feedUrl,
+    enabled: source.enabled,
+    priority: String(source.priority),
+  };
+}
+
+function fromWechatDraftRow(row: WechatSourceDraftRow) {
   return {
     id: row.id,
-    keyword: row.keyword,
-    wechatAccounts: splitList(row.wechatAccounts),
-    directedSites: splitList(row.directedSites),
+    accountName: row.accountName,
+    fakeid: row.fakeid,
+    enabled: row.enabled,
+    priority: Number(row.priority),
+    maxPagesPerRun: Number(row.maxPagesPerRun),
   };
 }
 
-function splitList(value: string) {
-  return value
-    .split(/[,，\n]/)
-    .map((item) => item.trim())
-    .filter(Boolean);
+function fromWebsiteDraftRow(row: WebsiteSourceDraftRow) {
+  return {
+    id: row.id,
+    name: row.name,
+    feedUrl: row.feedUrl,
+    enabled: row.enabled,
+    priority: Number(row.priority),
+  };
 }
 
 function toApiUrl(baseUrl: string, pathname: string) {
