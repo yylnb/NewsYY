@@ -125,7 +125,7 @@ npm run send:with-collect
 - `npm run db:migrate` 会修改数据库结构，执行前确认 `DATABASE_URL`。
 - 定时脚本依赖数据库记录去重；缺少 `DATABASE_URL` 时不应自动发送。
 - `npm run send:with-collect` 会先调用 Article Source Hub 的 `/api/collect/run` 完成入库和打标，再执行定时日报发送，适合“公众号入库 -> 资源整理 -> 发送日报”的自动化任务。
-- 来源运营配置在 `config/source-config.json`，也可以在 `/admin` 的“关键词来源配置”板块维护；公众号会同步为 Article Source Hub 的 WeChat Source，定向网址会参与主应用搜索补充。
+- 来源运营配置在 `config/source-config.json`，也可以在 `/admin` 的“素材来源池”板块维护；公众号和 RSS/RSSHub 网站会同步为 Article Source Hub 的优先入库来源。
 
 ## 核心流程
 

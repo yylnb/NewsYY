@@ -112,10 +112,6 @@ export async function syncSourceConfigToArticleHub(config: AdminSourceConfig): P
   };
 }
 
-export function getConfiguredSourceTargetsForKeyword(_keyword: string) {
-  return [];
-}
-
 function normalizeConfig(value: unknown): AdminSourceConfig {
   if (!isRecord(value)) {
     return DEFAULT_SOURCE_CONFIG;
