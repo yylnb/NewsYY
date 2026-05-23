@@ -806,16 +806,12 @@ function parseKeywordText(value: string) {
 
 function describeContentStyle(contentStyle: UserBriefPreferences["contentStyle"]) {
   if (contentStyle === "deep") {
-    return "深读型";
+    return "深度型";
   }
 
-  if (contentStyle === "investment") {
-    return "投资型";
+  if (contentStyle === "standard" || contentStyle === "investment" || contentStyle === "football") {
+    return "标准型";
   }
 
-  if (contentStyle === "football") {
-    return "足球专版";
-  }
-
-  return "简报型";
+  return "摘要型";
 }

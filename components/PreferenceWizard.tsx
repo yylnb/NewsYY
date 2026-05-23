@@ -35,10 +35,9 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
 };
 
 const STYLE_OPTIONS = [
-  { value: "brief", label: "简报型", copy: "少废话，适合早上快速扫读。" },
-  { value: "deep", label: "深读型", copy: "保留更多背景、因果和后续观察。" },
-  { value: "investment", label: "投资型", copy: "强调公司、行业、宏观变量和风险。" },
-  { value: "football", label: "足球专版", copy: "足球栏目更细，比赛、转会和赛程优先。" },
+  { value: "brief", label: "摘要型", copy: "每个主题 2 条，适合早上快速扫读。" },
+  { value: "standard", label: "标准型", copy: "每个主题 4 条，兼顾覆盖和可读性。" },
+  { value: "deep", label: "深度型", copy: "每个主题 6 条，保留更多背景和后续观察。" },
 ] as const;
 
 export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {

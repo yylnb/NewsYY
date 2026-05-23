@@ -2,7 +2,7 @@ export type SubscriptionStatus = "active" | "paused";
 
 export type TopicPreset = string;
 
-export type ContentStyle = "brief" | "deep" | "investment" | "football";
+export type ContentStyle = "brief" | "standard" | "deep" | "investment" | "football";
 
 export type UserBriefPreferences = {
   topicPreset: TopicPreset;

@@ -342,8 +342,12 @@ function normalizeTopicPreset(value: unknown) {
 }
 
 function normalizeContentStyle(value: unknown): ContentStyle {
-  if (value === "deep" || value === "investment" || value === "football" || value === "brief") {
+  if (value === "deep" || value === "standard" || value === "brief") {
     return value;
+  }
+
+  if (value === "investment" || value === "football") {
+    return "standard";
   }
 
   return "brief";
