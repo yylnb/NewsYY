@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { getPrismaClient } from "../db/prisma.ts";
 import { getSourceDomain, normalizeArticle } from "../normalizers/articles.ts";
-import type { ArticleSearchItem, RawArticleCandidate } from "../types.ts";
+import type { ArticleCandidateItem, ArticleSearchItem, RawArticleCandidate } from "../types.ts";
 import { getErrorMessage } from "../utils/errors.ts";
 
 export type UpsertArticlesResult = {
@@ -199,6 +199,62 @@ function toJsonInput(value: unknown): Prisma.InputJsonValue | undefined {
   }
 
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+}
+
+export async function listCandidateArticles(input: {
+  themeKey: string;
+  since?: string;
+  limit?: number;
+}): Promise<ArticleCandidateItem[]> {
+  const prisma = getPrismaClient();
+  const sinceDate = parseSince(input.since) ?? new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const limit = clampLimit(input.limit);
+  const articles = await prisma.article.findMany({
+    where: {
+      primaryThemeKey: input.themeKey,
+      assessmentStatus: "success",
+      qualityScore: { not: null },
+      scoreImportance: { not: null },
+      scoreTimeliness: { not: null },
+      scoreAccessibility: { not: null },
+      contentText: { not: null },
+      OR: [
+        { publishedAt: { gte: sinceDate } },
+        { publishedAt: null, collectedAt: { gte: sinceDate } },
+      ],
+    },
+    include: {
+      tags: {
+        include: {
+          tag: true,
+        },
+      },
+    },
+    orderBy: [{ qualityScore: "desc" }, { publishedAt: "desc" }, { collectedAt: "desc" }],
+    take: limit,
+  });
+
+  return articles.map((article) => ({
+    id: article.id,
+    title: article.title,
+    url: article.url,
+    snippet: article.aiSummary || article.summary || article.contentText?.slice(0, 240) || article.title,
+    aiSummary: article.aiSummary ?? undefined,
+    sourceName: article.sourceName,
+    publishedAt: article.publishedAt?.toISOString(),
+    provider: "article-source-hub",
+    sourceDomain: getSourceDomain(article.url),
+    sourceType: article.sourceType,
+    primaryThemeKey: article.primaryThemeKey ?? input.themeKey,
+    qualityScore: article.qualityScore ?? 0,
+    scoreImportance: article.scoreImportance ?? 0,
+    scoreTimeliness: article.scoreTimeliness ?? 0,
+    scoreAccessibility: article.scoreAccessibility ?? 0,
+    tags: article.tags
+      .map((tag) => tag.tag.name)
+      .filter((name, index, names) => names.findIndex((candidate) => candidate.toLowerCase() === name.toLowerCase()) === index)
+      .sort((left, right) => left.localeCompare(right)),
+  }));
 }
 
 function getAssessmentResetData(nextStatus: "pending" | "missing_content", currentStatus: string) {

@@ -49,6 +49,19 @@ export type SearchResult = {
   freshnessStatus?: "fresh" | "stale" | "unknown";
 };
 
+export type ArticleCandidate = SearchResult & {
+  id: string;
+  aiSummary?: string;
+  primaryThemeKey: string;
+  tags: string[];
+  qualityScore: number;
+  scoreImportance: number;
+  scoreTimeliness: number;
+  scoreAccessibility: number;
+  finalScore?: number;
+  preferenceScore?: number;
+};
+
 export type SectionSearchMeta = {
   provider: string;
   sectionKey?: string;

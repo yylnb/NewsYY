@@ -1,4 +1,4 @@
-import type { SearchResult } from "../brief/types.ts";
+import type { ArticleCandidate, SearchResult } from "../brief/types.ts";
 
 type ArticleSourceHubItem = Record<string, unknown>;
 
@@ -47,6 +47,42 @@ export async function searchWithArticleSourceHubRequest(input: {
     .slice(0, input.count ?? 10);
 }
 
+export async function fetchArticleCandidatesFromHub(input: {
+  themeKey: string;
+  since?: string;
+  limit?: number;
+}): Promise<ArticleCandidate[]> {
+  const baseUrl = process.env.ARTICLE_SOURCE_HUB_BASE_URL?.trim();
+
+  if (!baseUrl) {
+    throw new Error("缺少 ARTICLE_SOURCE_HUB_BASE_URL");
+  }
+
+  const url = new URL("/api/articles/candidates", baseUrl.replace(/\/$/, ""));
+  url.searchParams.set("themeKey", input.themeKey);
+  url.searchParams.set("since", input.since ?? "24h");
+  url.searchParams.set("limit", String(input.limit ?? 20));
+
+  const apiKey = process.env.ARTICLE_SOURCE_HUB_API_KEY?.trim() || process.env.ARTICLE_HUB_API_KEY?.trim();
+  const response = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+      ...(apiKey ? { "X-Article-Hub-Key": apiKey } : {}),
+    },
+  });
+  const payload = (await response.json().catch(() => null)) as ArticleSourceHubResponse | null;
+
+  if (!response.ok || payload?.ok === false) {
+    const message = payload?.error || `Article Source Hub 候选请求失败：HTTP ${response.status}`;
+    throw new Error(`${message} [themeKey=${input.themeKey}]`);
+  }
+
+  return (payload?.items ?? [])
+    .map(normalizeArticleCandidateItem)
+    .filter((item): item is ArticleCandidate => Boolean(item))
+    .slice(0, input.limit ?? 20);
+}
+
 function normalizeArticleSourceHubItem(item: ArticleSourceHubItem): SearchResult | null {
   const title = readString(item, ["title"]);
   const url = readString(item, ["url"]);
@@ -68,6 +104,32 @@ function normalizeArticleSourceHubItem(item: ArticleSourceHubItem): SearchResult
   };
 }
 
+function normalizeArticleCandidateItem(item: ArticleSourceHubItem): ArticleCandidate | null {
+  const base = normalizeArticleSourceHubItem(item);
+  const id = readString(item, ["id"]);
+  const primaryThemeKey = readString(item, ["primaryThemeKey"]);
+  const qualityScore = readNumber(item.qualityScore);
+  const scoreImportance = readNumber(item.scoreImportance);
+  const scoreTimeliness = readNumber(item.scoreTimeliness);
+  const scoreAccessibility = readNumber(item.scoreAccessibility);
+
+  if (!base || !id || !primaryThemeKey) {
+    return null;
+  }
+
+  return {
+    ...base,
+    id,
+    aiSummary: readString(item, ["aiSummary"]),
+    primaryThemeKey,
+    tags: Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === "string") : [],
+    qualityScore,
+    scoreImportance,
+    scoreTimeliness,
+    scoreAccessibility,
+  };
+}
+
 function readString(record: Record<string, unknown>, keys: string[]) {
   for (const key of keys) {
     const value = record[key];
@@ -78,6 +140,11 @@ function readString(record: Record<string, unknown>, keys: string[]) {
   }
 
   return undefined;
+}
+
+function readNumber(value: unknown) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function getDomain(url: string) {
