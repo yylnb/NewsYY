@@ -495,9 +495,6 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                   <h3 className="section-title">公众号池</h3>
                   <p className="body-copy">Fake ID 是微信公众号内部账号标识。留空时系统会按账号名查询；如果同名账号容易匹配错，再手动填写。页数表示每次最多抓取多少页历史文章，每页约 20 篇，建议 1 到 2 页。</p>
                 </div>
-                <button className="secondary-button state-transition" type="button" onClick={addWechatSourceRow} disabled={!adminToken}>
-                  添加公众号
-                </button>
               </div>
               {wechatSourceRows.map((row) => (
                 <div className="source-config-row" key={row.id}>
@@ -538,12 +535,14 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                   </button>
                 </div>
               ))}
+              <div className="button-row">
+                <button className="secondary-button state-transition" type="button" onClick={addWechatSourceRow} disabled={!adminToken}>
+                  添加公众号
+                </button>
+              </div>
 
               <div className="admin-section-toolbar">
                 <h3 className="section-title">网站池</h3>
-                <button className="secondary-button state-transition" type="button" onClick={addWebsiteSourceRow} disabled={!adminToken}>
-                  添加网站
-                </button>
               </div>
               {websiteSourceRows.map((row) => (
                 <div className="source-config-row" key={row.id}>
@@ -578,6 +577,11 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                   </button>
                 </div>
               ))}
+              <div className="button-row">
+                <button className="secondary-button state-transition" type="button" onClick={addWebsiteSourceRow} disabled={!adminToken}>
+                  添加网站
+                </button>
+              </div>
 
               <div className="button-row">
                 <button className="primary-button state-transition" type="submit" disabled={!adminToken || sourceConfigStatus === "loading"}>
