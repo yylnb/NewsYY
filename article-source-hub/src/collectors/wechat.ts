@@ -14,6 +14,8 @@ type WechatAccount = {
   alias?: string;
 };
 
+const WECHAT_ARTICLE_PAGE_SIZE = 10;
+
 export async function collectWechatSource(source: WechatSource): Promise<RawArticleCandidate[]> {
   const env = getEnv();
   const config = (source.configJson ?? {}) as Partial<WechatSourceConfig>;
@@ -26,8 +28,8 @@ export async function collectWechatSource(source: WechatSource): Promise<RawArti
       "/api/public/v1/article",
       {
         fakeid,
-        begin: String(page * 20),
-        size: "20",
+        begin: String(page * WECHAT_ARTICLE_PAGE_SIZE),
+        size: String(WECHAT_ARTICLE_PAGE_SIZE),
       },
       env,
     );
@@ -39,7 +41,7 @@ export async function collectWechatSource(source: WechatSource): Promise<RawArti
         .filter((item): item is RawArticleCandidate => Boolean(item)),
     );
 
-    if (articles.length < 20) {
+    if (articles.length < WECHAT_ARTICLE_PAGE_SIZE) {
       break;
     }
   }
