@@ -1075,7 +1075,7 @@ a.secondary-button:hover {
 
 .admin-page-stack {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-8);
   margin-top: var(--space-6);
 }
 
@@ -1140,6 +1140,7 @@ a.secondary-button:hover {
 
 .history-list-panel,
 .history-detail-panel,
+.admin-page-stack > .panel,
 .admin-grid > .panel,
 .admin-grid .panel {
   position: relative;
@@ -1148,6 +1149,7 @@ a.secondary-button:hover {
 
 .history-list-panel::before,
 .history-detail-panel::before,
+.admin-page-stack > .panel::before,
 .admin-grid .panel::before {
   background: rgb(122 31 45 / 0.72);
   content: "";
@@ -1174,7 +1176,7 @@ a.secondary-button:hover {
 
 .source-config-form {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .source-config-row {
@@ -1183,13 +1185,60 @@ a.secondary-button:hover {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   display: grid;
-  gap: var(--space-3);
-  grid-template-columns: minmax(12rem, 1.2fr) minmax(12rem, 1.25fr) 6rem 6rem auto auto;
-  padding: var(--space-3);
+  gap: var(--space-2);
+  grid-template-columns: minmax(10rem, 1.1fr) minmax(10rem, 1.15fr) 4.75rem 5.25rem minmax(4.25rem, auto) minmax(4.75rem, auto);
+  padding: var(--space-2);
 }
 
 .source-config-panel .source-config-row:has(input[placeholder*="rss"]) {
-  grid-template-columns: minmax(12rem, 0.8fr) minmax(18rem, 1.8fr) 6rem auto auto;
+  grid-template-columns: minmax(9rem, 0.8fr) minmax(16rem, 1.8fr) 4.75rem minmax(4.25rem, auto) minmax(4.75rem, auto);
+}
+
+.source-config-panel .section-title {
+  font-size: 1.25rem;
+}
+
+.source-config-panel .body-copy {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  margin: 0;
+  max-width: 58rem;
+}
+
+.source-config-panel .stack-sm {
+  gap: var(--space-2);
+}
+
+.source-config-panel .field-label {
+  font-size: 0.78rem;
+}
+
+.source-config-panel .text-input {
+  font-size: 0.875rem;
+  min-height: 2.2rem;
+  padding-inline: var(--space-3);
+}
+
+.source-config-panel .helper-text {
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.source-config-panel .checkbox-row {
+  font-size: 0.82rem;
+  min-height: 2.2rem;
+}
+
+.source-config-panel .secondary-button,
+.source-config-panel .primary-button {
+  font-size: 0.84rem;
+  min-height: 2.2rem;
+  padding-inline: var(--space-3);
+  white-space: nowrap;
+}
+
+.source-config-panel .admin-section-toolbar {
+  align-items: center;
 }
 
 .source-config-textarea {
@@ -1494,8 +1543,9 @@ a.secondary-button:hover {
   .topic-choice-grid,
   .large-topic-grid,
   .keyword-group-grid,
-  .admin-record-grid,
   .source-config-row,
+  .source-config-panel .source-config-row,
+  .source-config-panel .source-config-row:has(input[placeholder*="rss"]),
   .preference-ai-box,
   .preference-grid,
   .preference-summary-grid,
