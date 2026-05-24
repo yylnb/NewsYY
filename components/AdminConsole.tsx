@@ -518,7 +518,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                       onChange={(event) => updateWechatSourceRow(row.id, { fakeid: event.target.value })}
                       placeholder="自动查询不到时填写"
                     />
-                    <span className="helper-text">公众号内部 ID，不是微信号。</span>
+                    {/* <span className="helper-text">公众号内部 ID，不是微信号。</span> */}
                   </label>
                   <label className="stack-sm">
                     <span className="field-label">优先级</span>
@@ -527,7 +527,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                   <label className="stack-sm">
                     <span className="field-label">采集页数</span>
                     <input className="text-input" value={row.maxPagesPerRun} onChange={(event) => updateWechatSourceRow(row.id, { maxPagesPerRun: event.target.value })} />
-                    <span className="helper-text">每页约 20 篇，最大 5。</span>
+                    {/* <span className="helper-text">每页约 20 篇，最大 5。</span> */}
                   </label>
                   <label className="checkbox-row">
                     <input type="checkbox" checked={row.enabled} onChange={(event) => updateWechatSourceRow(row.id, { enabled: event.target.checked })} />
