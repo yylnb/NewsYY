@@ -58,6 +58,7 @@ export type ArticleCandidate = SearchResult & {
   scoreImportance: number;
   scoreTimeliness: number;
   scoreAccessibility: number;
+  scoreCredibility: number;
   finalScore?: number;
   preferenceScore?: number;
 };

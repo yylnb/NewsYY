@@ -217,6 +217,7 @@ export async function listCandidateArticles(input: {
       scoreImportance: { not: null },
       scoreTimeliness: { not: null },
       scoreAccessibility: { not: null },
+      scoreCredibility: { not: null },
       contentText: { not: null },
       OR: [
         { publishedAt: { gte: sinceDate } },
@@ -250,6 +251,7 @@ export async function listCandidateArticles(input: {
     scoreImportance: article.scoreImportance ?? 0,
     scoreTimeliness: article.scoreTimeliness ?? 0,
     scoreAccessibility: article.scoreAccessibility ?? 0,
+    scoreCredibility: article.scoreCredibility ?? 0,
     tags: article.tags
       .map((tag) => tag.tag.name)
       .filter((name, index, names) => names.findIndex((candidate) => candidate.toLowerCase() === name.toLowerCase()) === index)

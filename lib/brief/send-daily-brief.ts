@@ -292,6 +292,7 @@ function fallbackToCandidate(themeKey: string, item: SearchResult, index: number
     scoreImportance: 60,
     scoreTimeliness: 60,
     scoreAccessibility: 60,
+    scoreCredibility: 60,
     preferenceScore: 0,
     finalScore: 42,
   };

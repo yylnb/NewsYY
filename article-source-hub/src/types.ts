@@ -62,5 +62,6 @@ export type ArticleCandidateItem = ArticleSearchItem & {
   scoreImportance: number;
   scoreTimeliness: number;
   scoreAccessibility: number;
+  scoreCredibility: number;
 };
 

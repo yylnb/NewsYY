@@ -112,6 +112,7 @@ function normalizeArticleCandidateItem(item: ArticleSourceHubItem): ArticleCandi
   const scoreImportance = readNumber(item.scoreImportance);
   const scoreTimeliness = readNumber(item.scoreTimeliness);
   const scoreAccessibility = readNumber(item.scoreAccessibility);
+  const scoreCredibility = readNumber(item.scoreCredibility);
 
   if (!base || !id || !primaryThemeKey) {
     return null;
@@ -127,6 +128,7 @@ function normalizeArticleCandidateItem(item: ArticleSourceHubItem): ArticleCandi
     scoreImportance,
     scoreTimeliness,
     scoreAccessibility,
+    scoreCredibility,
   };
 }
 

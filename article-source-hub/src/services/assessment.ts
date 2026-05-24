@@ -36,6 +36,7 @@ type AssessmentPayload = {
   importanceScore?: unknown;
   timelinessScore?: unknown;
   accessibilityScore?: unknown;
+  credibilityScore?: unknown;
 };
 
 export type AssessmentResult = {
@@ -113,6 +114,7 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
           scoreImportance: assessment.importanceScore,
           scoreTimeliness: assessment.timelinessScore,
           scoreAccessibility: assessment.accessibilityScore,
+          scoreCredibility: assessment.credibilityScore,
           qualityScore,
           assessmentModel: model,
           assessedAt: new Date(),
@@ -167,9 +169,30 @@ function buildAssessmentMessages(article: {
 可选主题 key：${THEME_KEYS.join(", ")}
 
 评分规则：
-- importanceScore：0-100，聚焦公共影响、产业影响、决策影响。
-- timelinessScore：0-100，结合当前时间和发布时间，越新且越有即时价值越高。
-- accessibilityScore：0-100，公众越容易读懂越高；晦涩论文、强专业门槛内容应降低。
+- importanceScore：0-100，影响度，占总分30%。判断这篇文章会影响多少人、哪些行业、哪些决策；重点考虑受众广度、政策影响力、经济影响力、产业影响力和社会影响力。
+  - 受众广度：影响的是普通大众、行业人群，还是小圈层。
+  - 政策影响力：是否可能影响监管、执法、公共议程或政策方向。
+  - 经济影响力：是否影响市场、企业经营、就业、消费或资本流向。
+  - 产业影响力：是否改变行业格局、技术路线、竞争关系或商业模式。
+  - 社会影响力：是否涉及民生、公共安全、教育、医疗、环境等公共议题。
+- timelinessScore：0-100，时效性，占总分30%。结合当前北京时间和文章发布时间判断是不是“现在就该知道”；重点考虑发布时间新鲜度、进展紧迫性、持续追踪价值和过期惩罚。
+  - 发布时间新鲜度：是否在最近24小时内，或刚刚发生。
+  - 进展紧迫性：是否处在快速变化窗口，过了就容易失去价值。
+  - 持续追踪价值：是否值得后续继续关注，而不是一次性消息。
+  - 过期惩罚：如果只是旧闻翻炒、重复报道，必须明显降分。
+- accessibilityScore：0-100，可读性，占总分15%。判断普通读者能不能快速看懂；重点考虑语言清晰度、专业门槛、背景完整度和理解成本。
+  - 语言清晰度：表达是否直接，结构是否清楚。
+  - 专业门槛：术语、公式、论文味是否太重。
+  - 背景完整度：是否交代了事件背景、主体和结果。
+  - 理解成本：普通读者是否能在较短时间内抓住重点。
+- credibilityScore：0-100，可信度，占总分25%。判断内容是否扎实、可核实，是否适合进入晨报；重点考虑来源可靠性、事实可核验性、信息完整度和传闻风险。
+  - 来源可靠性：是否来自官方、一手发布者、权威机构或可信媒体。
+  - 事实可核验性：是否有明确时间、地点、主体、数据或原始链接。
+  - 信息完整度：是否能支撑判断，而不是只有碎片化描述。
+  - 传闻风险：如果只是猜测、二手转述或单一来源爆料，必须明显降分。
+
+总分由系统按以下公式计算，你只需要输出四个单项分：
+qualityScore = importanceScore * 0.30 + timelinessScore * 0.30 + accessibilityScore * 0.15 + credibilityScore * 0.25
 
 文章：
 标题：${article.title}
@@ -186,7 +209,8 @@ ${body}
   "tags": ["2到8个中文或英文短标签，可自由生成"],
   "importanceScore": 0,
   "timelinessScore": 0,
-  "accessibilityScore": 0
+  "accessibilityScore": 0,
+  "credibilityScore": 0
 }`,
     },
   ];
@@ -215,6 +239,7 @@ function normalizeAssessment(value: unknown) {
     importanceScore: readScore(payload.importanceScore, "importanceScore"),
     timelinessScore: readScore(payload.timelinessScore, "timelinessScore"),
     accessibilityScore: readScore(payload.accessibilityScore, "accessibilityScore"),
+    credibilityScore: readScore(payload.credibilityScore, "credibilityScore"),
   };
 }
 
@@ -277,8 +302,16 @@ function calculateQualityScore(input: {
   importanceScore: number;
   timelinessScore: number;
   accessibilityScore: number;
+  credibilityScore: number;
 }) {
-  return Number((input.importanceScore * 0.4 + input.timelinessScore * 0.4 + input.accessibilityScore * 0.2).toFixed(2));
+  return Number(
+    (
+      input.importanceScore * 0.3 +
+      input.timelinessScore * 0.3 +
+      input.accessibilityScore * 0.15 +
+      input.credibilityScore * 0.25
+    ).toFixed(2),
+  );
 }
 
 function readScore(value: unknown, key: string) {

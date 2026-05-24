@@ -54,6 +54,7 @@ model Article {
   scoreImportance Float?
   scoreTimeliness Float?
   scoreAccessibility Float?
+  scoreCredibility Float?
   assessmentModel String?
   assessedAt      DateTime?
   assessmentStatus String      @default("pending")
