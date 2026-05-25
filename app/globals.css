@@ -378,7 +378,41 @@ body {
 }
 
 .large-topic-grid {
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-columns: 1fr;
+}
+
+.topic-category-card {
+  background: rgb(255 249 238 / 0.48);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.topic-category-card h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.topic-category-card p {
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.nested-topic-grid {
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}
+
+.custom-keyword-editor {
+  background: rgb(255 249 238 / 0.48);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
 }
 
 .topic-choice-button {

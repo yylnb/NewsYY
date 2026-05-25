@@ -6,6 +6,7 @@ import type {
   UserBriefPreferences,
 } from "./types.ts";
 import { encodeTopicPreset, normalizeTopicKeys } from "../brief/topic-config.ts";
+import { getCanonicalKeyword } from "../brief/topic-taxonomy.ts";
 import { normalizePreferredSourcesValue } from "../brief/preferred-sources.ts";
 import { hasDatabaseConnectionString } from "../brief/send-records.ts";
 import { getAuthSecret, isMockModeEnabled } from "../config/env.ts";
@@ -325,12 +326,7 @@ function normalizeTopicPreset(value: unknown) {
     return "balanced";
   }
 
-  if (
-    value === "tech_focus" ||
-    value === "world_focus" ||
-    value === "football_focus" ||
-    value === "balanced"
-  ) {
+  if (value === "balanced") {
     return value;
   }
 
@@ -362,6 +358,7 @@ function normalizeKeywordText(value: unknown) {
     .split(/[,，\n]/)
     .map((item) => item.trim())
     .filter(Boolean)
+    .map(getCanonicalKeyword)
     .slice(0, 120)
     .join("，")
     .slice(0, 1800);

@@ -10,7 +10,7 @@ import type {
   UserBriefPreferences,
 } from "@/lib/auth/types";
 import {
-  BRIEF_TOPICS,
+  BRIEF_TOPIC_CATEGORIES,
   MAX_SELECTED_TOPICS,
   decodeTopicPreset,
   encodeTopicPreset,
@@ -20,7 +20,7 @@ import {
 import { getTopicKeywordLabel } from "@/lib/brief/keyword-source-config";
 
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
-  topicPreset: encodeTopicPreset(["tech", "world", "sports"]),
+  topicPreset: encodeTopicPreset(["ai", "global_news", "football"]),
   includeKeywords: "",
   excludeKeywords: "",
   contentStyle: "brief",
@@ -40,7 +40,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
   const [stepIndex, setStepIndex] = useState(0);
-  const [customKeywordDraft, setCustomKeywordDraft] = useState("");
+  const [keywordRows, setKeywordRows] = useState<string[]>([]);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "failed">("idle");
   const [suggestionStatus, setSuggestionStatus] = useState<"idle" | "loading" | "failed">("idle");
@@ -91,6 +91,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       setUser(payload.user);
       setPreferences(payload.user.preferences);
+      setKeywordRows(parseKeywordText(payload.user.preferences.includeKeywords));
       setLoadStatus("ready");
       setMessage("偏好已载入。");
     } catch (error) {
@@ -127,6 +128,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       setUser(payload.user);
       setPreferences(payload.preferences);
+      setKeywordRows(parseKeywordText(payload.preferences.includeKeywords));
       setSaveStatus("idle");
       setMessage("偏好已保存，下一次发送会按这套问卷结果生成。");
     } catch (error) {
@@ -169,11 +171,14 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
   }
 
   function applyPreferenceSuggestions() {
+    const nextKeywords = dedupeKeywords([...parseKeywordText(preferences.includeKeywords), ...suggestedKeywords]);
+
     setPreferences((current) => ({
       ...current,
-      includeKeywords: serializeKeywords([...parseKeywordText(current.includeKeywords), ...suggestedKeywords]),
+      includeKeywords: serializeKeywords(nextKeywords),
       preferenceSummary: suggestedSummary,
     }));
+    setKeywordRows(nextKeywords);
     setSuggestedKeywords([]);
     setSuggestedSummary("");
     setMessage("AI 建议已应用到关键词和偏好摘要。");
@@ -201,6 +206,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
         ? keywords.filter((item) => item !== keyword)
         : [...keywords, keyword];
 
+      setKeywordRows(nextKeywords);
       return {
         ...current,
         includeKeywords: serializeKeywords(nextKeywords),
@@ -208,27 +214,33 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
     });
   }
 
-  function addCustomKeywords() {
-    const customKeywords = parseKeywordText(customKeywordDraft);
+  function addKeywordRow() {
+    setKeywordRows((rows) => [...rows, ""]);
+  }
 
-    if (customKeywords.length === 0) {
-      return;
-    }
-
+  function updateKeywordRow(index: number, value: string) {
+    const nextKeywords = keywordRows.map((keyword, keywordIndex) => (keywordIndex === index ? value : keyword));
+    setKeywordRows(nextKeywords);
     setPreferences((current) => ({
       ...current,
-      includeKeywords: serializeKeywords([...parseKeywordText(current.includeKeywords), ...customKeywords]),
+      includeKeywords: serializeKeywords(nextKeywords),
     }));
-    setCustomKeywordDraft("");
+  }
+
+  function removeKeywordRow(index: number) {
+    const nextKeywords = keywordRows.filter((_, keywordIndex) => keywordIndex !== index);
+    setKeywordRows(nextKeywords);
+    setPreferences((current) => ({
+      ...current,
+      includeKeywords: serializeKeywords(nextKeywords),
+    }));
   }
 
   function goNext() {
-    setCustomKeywordDraft("");
     setStepIndex((current) => Math.min(current + 1, finalStepIndex));
   }
 
   function goBack() {
-    setCustomKeywordDraft("");
     setStepIndex((current) => Math.max(current - 1, 0));
   }
 
@@ -306,10 +318,11 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
                 <TopicKeywordStep
                   topic={currentTopic}
                   selectedKeywordSet={selectedKeywordSet}
-                  customKeywordDraft={customKeywordDraft}
+                  keywordRows={keywordRows}
                   onToggleKeyword={toggleKeyword}
-                  onDraftChange={setCustomKeywordDraft}
-                  onAddCustomKeywords={addCustomKeywords}
+                  onAddKeywordRow={addKeywordRow}
+                  onUpdateKeywordRow={updateKeywordRow}
+                  onRemoveKeywordRow={removeKeywordRow}
                 />
               ) : null}
 
@@ -366,25 +379,35 @@ function TopicSelectionStep({
         <p className="body-copy">最多选择 {MAX_SELECTED_TOPICS} 个。后面会逐个主题询问更具体的关键词。</p>
       </div>
       <div className="topic-choice-grid large-topic-grid" role="group" aria-label="主题选择">
-        {BRIEF_TOPICS.map((topic) => {
-          const isSelected = selectedTopicKeys.includes(topic.key);
-          const wouldExceedLimit = !isSelected && selectedTopicKeys.length >= MAX_SELECTED_TOPICS;
+        {BRIEF_TOPIC_CATEGORIES.map((category) => (
+          <section className="topic-category-card" key={category.key}>
+            <div className="stack-sm">
+              <h3>{category.title}</h3>
+              <p>{category.description}</p>
+            </div>
+            <div className="topic-choice-grid nested-topic-grid" role="group" aria-label={category.title}>
+              {category.themes.map((topic) => {
+                const isSelected = selectedTopicKeys.includes(topic.key);
+                const wouldExceedLimit = !isSelected && selectedTopicKeys.length >= MAX_SELECTED_TOPICS;
 
-          return (
-            <button
-              key={topic.key}
-              className="topic-choice-button state-transition"
-              data-active={isSelected}
-              disabled={wouldExceedLimit}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => onToggleTopic(topic.key)}
-            >
-              <strong>{topic.title}</strong>
-              <span>{topic.description}</span>
-            </button>
-          );
-        })}
+                return (
+                  <button
+                    key={topic.key}
+                    className="topic-choice-button state-transition"
+                    data-active={isSelected}
+                    disabled={wouldExceedLimit}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => onToggleTopic(topic.key)}
+                  >
+                    <strong>{topic.title}</strong>
+                    <span>{topic.description}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
       </div>
       <p className="helper-text">已选择 {selectedTopicKeys.length} / {MAX_SELECTED_TOPICS} 个主题。</p>
     </div>
@@ -394,17 +417,19 @@ function TopicSelectionStep({
 function TopicKeywordStep({
   topic,
   selectedKeywordSet,
-  customKeywordDraft,
+  keywordRows,
   onToggleKeyword,
-  onDraftChange,
-  onAddCustomKeywords,
+  onAddKeywordRow,
+  onUpdateKeywordRow,
+  onRemoveKeywordRow,
 }: {
   topic: BriefTopic;
   selectedKeywordSet: Set<string>;
-  customKeywordDraft: string;
+  keywordRows: string[];
   onToggleKeyword: (keyword: string) => void;
-  onDraftChange: (value: string) => void;
-  onAddCustomKeywords: () => void;
+  onAddKeywordRow: () => void;
+  onUpdateKeywordRow: (index: number, value: string) => void;
+  onRemoveKeywordRow: (index: number) => void;
 }) {
   return (
     <div className="stack-lg">
@@ -438,16 +463,34 @@ function TopicKeywordStep({
           </section>
         ))}
       </div>
-      <div className="custom-keyword-row">
-        <input
-          className="text-input state-transition"
-          value={customKeywordDraft}
-          onChange={(event) => onDraftChange(event.target.value)}
-          placeholder={`自定义${topic.title}关键词，例如你常看的球队、公司或城市`}
-        />
-        <button className="secondary-button state-transition" type="button" onClick={onAddCustomKeywords}>
-          加入
-        </button>
+      <div className="custom-keyword-editor">
+        <div className="admin-section-toolbar">
+          <div className="stack-sm">
+            <h3 className="section-title">自定义关键词</h3>
+            <p className="body-copy">可以写入你常看的球队、公司、城市或人物。每行一个，支持编辑和删除。</p>
+          </div>
+        </div>
+        {keywordRows.length === 0 ? (
+          <p className="helper-text">还没有自定义或已选关键词。</p>
+        ) : null}
+        {keywordRows.map((keyword, index) => (
+          <div className="custom-keyword-row" key={`keyword-row-${index}`}>
+            <input
+              className="text-input state-transition"
+              value={keyword}
+              onChange={(event) => onUpdateKeywordRow(index, event.target.value)}
+              placeholder={`自定义${topic.title}关键词，例如你常看的球队、公司或城市`}
+            />
+            <button className="secondary-button state-transition" type="button" onClick={() => onRemoveKeywordRow(index)}>
+              删除
+            </button>
+          </div>
+        ))}
+        <div className="button-row">
+          <button className="secondary-button state-transition" type="button" onClick={onAddKeywordRow}>
+            加入
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -609,9 +652,11 @@ function parseKeywordText(value: string) {
 }
 
 function serializeKeywords(keywords: string[]) {
-  return Array.from(new Set(keywords.map((keyword) => keyword.trim()).filter(Boolean)))
-    .slice(0, 120)
-    .join("，");
+  return dedupeKeywords(keywords).join("，");
+}
+
+function dedupeKeywords(keywords: string[]) {
+  return Array.from(new Set(keywords.map((keyword) => keyword.trim()).filter(Boolean))).slice(0, 120);
 }
 
 function toApiUrl(baseUrl: string, pathname: string) {

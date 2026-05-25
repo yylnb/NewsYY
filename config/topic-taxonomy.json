@@ -1,0 +1,514 @@
+{
+  "categories": [
+    {
+      "key": "tech",
+      "title": "科技",
+      "description": "AI、硬件、软件平台和网络安全",
+      "themes": [
+        {
+          "key": "ai",
+          "title": "AI",
+          "description": "模型、智能体、AI 产品和产业落地",
+          "searchTerms": ["人工智能", "大模型", "AI 产品", "智能体", "AI 最新新闻"],
+          "keywordGroups": [
+            {
+              "title": "模型公司",
+              "keywords": [
+                { "label": "OpenAI", "aliases": ["openai", "Open AI", "ChatGPT"] },
+                { "label": "Anthropic", "aliases": ["anthropic", "Claude"] },
+                { "label": "Google DeepMind", "aliases": ["DeepMind", "Gemini", "Google Gemini"] },
+                { "label": "DeepSeek", "aliases": ["deepseek", "深度求索"] },
+                { "label": "智谱", "aliases": ["智谱AI", "智谱清言", "GLM"] },
+                { "label": "Meta AI", "aliases": ["Meta", "Llama"] },
+                { "label": "xAI", "aliases": ["Grok"] },
+                { "label": "Mistral", "aliases": ["Mistral AI"] }
+              ]
+            },
+            {
+              "title": "模型能力",
+              "keywords": ["推理模型", "多模态", "语音模型", "视频生成", "长上下文", "Agent", "工具调用", "RAG", "MCP", "模型评测"]
+            },
+            {
+              "title": "应用产品",
+              "keywords": ["ChatGPT", "Claude", "Cursor", "Perplexity", "Midjourney", "Sora", "AI 搜索", "AI 编程", "AI 办公", "AI 医疗", "AI 教育"]
+            },
+            {
+              "title": "产业与治理",
+              "keywords": ["企业 AI", "机器人", "自动驾驶", "AI 金融", "AI 安全", "版权", "模型幻觉", "水印", "开源模型", "算力"]
+            }
+          ],
+          "suggestedSources": ["openai.com", "anthropic.com", "deepmind.google", "artificialanalysis.ai"]
+        },
+        {
+          "key": "hardware",
+          "title": "硬件",
+          "description": "芯片、半导体、设备和硬件供应链",
+          "searchTerms": ["芯片", "半导体", "AI 芯片", "硬件", "消费电子"],
+          "keywordGroups": [
+            {
+              "title": "芯片与制程",
+              "keywords": ["芯片", "半导体", "AI 芯片", "GPU", "CPU", "NPU", "HBM", "先进制程", "封装", "晶圆厂"]
+            },
+            {
+              "title": "公司与设备",
+              "keywords": [
+                { "label": "英伟达", "aliases": ["NVIDIA", "Nvidia"] },
+                "AMD",
+                "英特尔",
+                "高通",
+                "台积电",
+                "中芯国际",
+                "ASML",
+                "华为昇腾",
+                "寒武纪"
+              ]
+            },
+            {
+              "title": "终端与新硬件",
+              "keywords": ["智能手机", "PC", "服务器", "数据中心", "可穿戴设备", "XR", "AR 眼镜", "VR", "传感器", "机器人硬件"]
+            }
+          ],
+          "suggestedSources": ["theverge.com", "anandtech.com", "semianalysis.com"]
+        },
+        {
+          "key": "software_platform",
+          "title": "软件与平台",
+          "description": "云、SaaS、开发工具、互联网平台和开源生态",
+          "searchTerms": ["软件", "云计算", "SaaS", "互联网平台", "开发工具"],
+          "keywordGroups": [
+            {
+              "title": "云与企业软件",
+              "keywords": ["云计算", "SaaS", "PaaS", "数据库", "企业软件", "协同办公", "低代码", "无代码", "向量数据库", "数据平台"]
+            },
+            {
+              "title": "开发者生态",
+              "keywords": ["开源", "GitHub", "API", "IDE", "DevOps", "Kubernetes", "Docker", "浏览器", "操作系统", "开发工具"]
+            },
+            {
+              "title": "平台公司",
+              "keywords": ["微软", "谷歌", "亚马逊", "Meta", "苹果", "腾讯", "阿里", "字节跳动", "电商平台", "短视频平台"]
+            }
+          ],
+          "suggestedSources": ["github.blog", "microsoft.com", "cloudflare.com"]
+        },
+        {
+          "key": "cybersecurity",
+          "title": "网络安全",
+          "description": "漏洞、攻击、防护、隐私和安全合规",
+          "searchTerms": ["网络安全", "漏洞", "数据安全", "隐私", "安全事件"],
+          "keywordGroups": [
+            {
+              "title": "攻击与漏洞",
+              "keywords": ["漏洞", "零日漏洞", "木马", "勒索软件", "钓鱼攻击", "供应链攻击", "APT", "CVE", "数据泄露", "入侵检测"]
+            },
+            {
+              "title": "防护与合规",
+              "keywords": ["云安全", "终端安全", "身份认证", "密码", "加密", "安全合规", "防火墙", "风控", "内容安全", "隐私"]
+            }
+          ],
+          "suggestedSources": ["thehackernews.com", "bleepingcomputer.com"]
+        }
+      ]
+    },
+    {
+      "key": "finance_business",
+      "title": "财经商业",
+      "description": "市场、公司、宏观经济和消费品牌",
+      "themes": [
+        {
+          "key": "markets",
+          "title": "市场",
+          "description": "股票、债券、商品、汇率和数字资产",
+          "searchTerms": ["市场动态", "股市", "债券", "黄金", "外汇"],
+          "keywordGroups": [
+            { "title": "股票市场", "keywords": ["A 股", "港股", "美股", "股票", "IPO", "估值", "融资余额", "北向资金", "股价异动", "涨停", "跌停"] },
+            { "title": "资产价格", "keywords": ["债券", "基金", "ETF", "黄金", "原油", "大宗商品", "外汇", "人民币汇率", "美元指数", "期货", "期权"] },
+            { "title": "数字资产", "keywords": ["比特币", "以太坊", "加密货币", "稳定币", "链上数据", "ETF"] }
+          ],
+          "suggestedSources": ["reuters.com/markets", "bloomberg.com", "cnbc.com/markets"]
+        },
+        {
+          "key": "companies",
+          "title": "公司",
+          "description": "财报、融资、并购、治理和经营变化",
+          "searchTerms": ["公司动态", "财报", "融资", "并购", "管理层"],
+          "keywordGroups": [
+            { "title": "经营与财务", "keywords": ["财报", "营收", "利润", "亏损", "现金流", "供应链", "渠道", "库存", "商业模式"] },
+            { "title": "资本动作", "keywords": ["融资", "并购", "上市", "退市", "停牌", "控制权变更", "回购", "分红", "评级"] },
+            { "title": "组织治理", "keywords": ["裁员", "管理层", "董事会", "CEO", "战略发布", "组织调整", "合规风险", "诉讼"] }
+          ],
+          "suggestedSources": ["ft.com/companies", "wsj.com/business", "reuters.com/business"]
+        },
+        {
+          "key": "macro_economy",
+          "title": "宏观经济",
+          "description": "经济数据、央行、财政货币政策和周期变量",
+          "searchTerms": ["宏观经济", "GDP", "通胀", "央行", "货币政策"],
+          "keywordGroups": [
+            { "title": "经济数据", "keywords": ["GDP", "CPI", "PPI", "通胀", "就业", "失业率", "消费数据", "进出口", "制造业 PMI"] },
+            { "title": "政策变量", "keywords": ["利率", "降息", "加息", "央行", "美联储", "欧洲央行", "财政政策", "货币政策", "税收", "汇率政策"] },
+            { "title": "周期风险", "keywords": ["房地产周期", "债务", "赤字", "产业政策", "宏观预期"] }
+          ],
+          "suggestedSources": ["imf.org", "worldbank.org", "federalreserve.gov"]
+        },
+        {
+          "key": "consumer_brands",
+          "title": "消费品牌",
+          "description": "新消费、餐饮、零售、品牌和消费人群",
+          "searchTerms": ["消费品牌", "新消费", "餐饮", "零售", "消费趋势"],
+          "keywordGroups": [
+            { "title": "品类", "keywords": ["餐饮", "咖啡", "茶饮", "美妆", "服饰", "运动品牌", "奢侈品", "家居", "母婴", "宠物", "潮玩"] },
+            { "title": "渠道与模式", "keywords": ["会员店", "折扣店", "即时零售", "直播电商", "私域", "加盟", "价格战", "新零售"] },
+            { "title": "消费人群", "keywords": ["国货", "价格带", "性价比", "下沉市场", "年轻人消费", "银发消费"] }
+          ],
+          "suggestedSources": ["36kr.com", "cnbc.com/retail"]
+        }
+      ]
+    },
+    {
+      "key": "politics_society",
+      "title": "政治社会",
+      "description": "政治、法律、公共政策和城市生活",
+      "themes": [
+        {
+          "key": "politics",
+          "title": "政治",
+          "description": "政府、选举、外交和公共治理",
+          "searchTerms": ["政治", "政府", "选举", "外交", "公共治理"],
+          "keywordGroups": [
+            { "title": "政府与选举", "keywords": ["政府", "选举", "民调", "政党", "国会", "议会", "行政令", "内阁", "领导人"] },
+            { "title": "外交与治理", "keywords": ["外交", "峰会", "双边关系", "多边关系", "制裁", "条约", "白皮书", "听证会", "公共事务"] }
+          ]
+        },
+        {
+          "key": "law",
+          "title": "法律",
+          "description": "司法案例、法律政策、合规和权益",
+          "searchTerms": ["法律新闻", "司法案例", "合规", "消费者权益", "判决"],
+          "keywordGroups": [
+            { "title": "司法", "keywords": ["判决", "法院", "检察院", "仲裁", "诉讼", "执行", "行政处罚", "案例"] },
+            { "title": "领域", "keywords": ["劳动法", "合同", "公司法", "税法", "知识产权", "数据合规", "反垄断", "消费者权益", "个人信息"] },
+            { "title": "个人权益", "keywords": ["婚姻家事", "交通事故", "租房纠纷", "劳动仲裁", "消费维权"] }
+          ]
+        },
+        {
+          "key": "public_policy",
+          "title": "公共政策",
+          "description": "监管、民生、产业和公共服务政策",
+          "searchTerms": ["公共政策", "监管", "民生", "产业政策", "政务服务"],
+          "keywordGroups": [
+            { "title": "民生政策", "keywords": ["医保", "社保", "公积金", "教育政策", "医疗政策", "生育政策", "住房政策"] },
+            { "title": "治理监管", "keywords": ["监管", "平台治理", "反垄断", "数据安全", "食品监管", "环境监管", "城市治理", "应急管理", "试点政策"] }
+          ]
+        },
+        {
+          "key": "city_life",
+          "title": "城市生活",
+          "description": "本地政策、交通、公共服务和生活消费",
+          "searchTerms": ["城市新闻", "本地生活", "交通", "公共服务", "城市政策"],
+          "keywordGroups": [
+            { "title": "交通", "keywords": ["地铁", "公交", "高铁", "机场", "限行", "停车", "道路施工"] },
+            { "title": "公共服务", "keywords": ["医院", "学校", "户籍", "居住证", "医保", "社保", "公积金", "政务服务"] },
+            { "title": "城市更新", "keywords": ["商圈", "公园", "图书馆", "体育场馆", "老旧小区", "夜经济", "社区", "市集"] },
+            { "title": "生活安全", "keywords": ["天气预警", "停水停电", "消防", "治安", "食品抽检", "噪音", "垃圾分类"] }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "international",
+      "title": "国际",
+      "description": "全球要闻、地缘政治和国际经济",
+      "themes": [
+        {
+          "key": "global_news",
+          "title": "全球要闻",
+          "description": "重大国际事件、国际组织和跨国公共事件",
+          "searchTerms": ["全球要闻", "国际新闻", "重大国际事件", "国际组织"],
+          "keywordGroups": [
+            { "title": "国际组织", "keywords": ["联合国", "G7", "G20", "IMF", "世界银行", "WTO", "OPEC", "北约", "欧盟", "东盟"] },
+            { "title": "公共事件", "keywords": ["国际峰会", "跨国合作", "国际声明", "国际援助", "重大事故", "公共安全"] }
+          ]
+        },
+        {
+          "key": "geopolitics",
+          "title": "地缘政治",
+          "description": "外交冲突、安全议题和区域局势",
+          "searchTerms": ["地缘政治", "外交关系", "冲突", "制裁", "安全协议"],
+          "keywordGroups": [
+            { "title": "议题", "keywords": ["外交关系", "冲突", "停火", "制裁", "边境", "军事演习", "国防", "安全协议"] },
+            { "title": "区域", "keywords": ["中东", "欧洲", "东南亚", "拉美", "非洲", "日韩", "印度", "俄罗斯", "美国", "伊朗", "以色列", "乌克兰", "红海", "霍尔木兹海峡"] }
+          ]
+        },
+        {
+          "key": "international_economy",
+          "title": "国际经济",
+          "description": "全球经济、贸易、产业链和跨境金融",
+          "searchTerms": ["国际经济", "全球经济", "贸易", "关税", "供应链"],
+          "keywordGroups": [
+            { "title": "贸易与产业链", "keywords": ["贸易", "关税", "供应链", "航运", "出口", "进口", "制造业转移", "全球产业链"] },
+            { "title": "市场变量", "keywords": ["能源价格", "粮食价格", "汇率", "美元", "通胀", "利率", "跨境投资", "外资", "大宗商品", "国际金融"] }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "sports",
+      "title": "体育",
+      "description": "足球、篮球、网球、田径和综合体育",
+      "themes": [
+        {
+          "key": "football",
+          "title": "足球",
+          "description": "联赛、欧冠、国家队、俱乐部和转会",
+          "searchTerms": ["足球新闻", "五大联赛", "欧冠", "转会", "比赛结果", "赛程"],
+          "keywordGroups": [
+            { "title": "欧洲赛事", "keywords": ["欧冠", "欧联", "欧协联", "世俱杯", "欧洲杯", "世界杯", "五大联赛"] },
+            { "title": "西甲", "keywords": [{ "label": "巴萨", "aliases": ["巴塞罗那", "FC Barcelona", "Barcelona"] }, { "label": "皇马", "aliases": ["皇家马德里", "Real Madrid"] }, "马竞", "毕尔巴鄂竞技", "皇家社会", "塞维利亚"] },
+            { "title": "英超", "keywords": ["曼城", "利物浦", "阿森纳", "曼联", "切尔西", "热刺"] },
+            { "title": "德甲", "keywords": ["拜仁", "多特蒙德", "勒沃库森", "莱比锡", "斯图加特", "法兰克福"] },
+            { "title": "意甲", "keywords": ["国际米兰", "AC 米兰", "尤文图斯", "那不勒斯", "罗马", "拉齐奥"] },
+            { "title": "中超与国家队", "keywords": ["中超", "国足", "上海海港", "上海申花", "山东泰山", "北京国安", "亚冠"] },
+            { "title": "球员与数据", "keywords": ["转会", "梅西", "C罗", "姆巴佩", "哈兰德", "亚马尔", "赛程", "积分榜", "伤病", "首发", "VAR", "射手榜", "助攻榜"] }
+          ],
+          "suggestedSources": ["uefa.com", "fifa.com", "espn.com", "bbc.com/sport/football"]
+        },
+        {
+          "key": "basketball",
+          "title": "篮球",
+          "description": "NBA、CBA、国家队和篮球赛事",
+          "searchTerms": ["篮球新闻", "NBA", "CBA", "季后赛", "中国男篮"],
+          "keywordGroups": [
+            { "title": "赛事", "keywords": ["NBA", "CBA", "WNBA", "季后赛", "总决赛", "常规赛", "选秀", "交易"] },
+            { "title": "球队与球员", "keywords": ["湖人", "勇士", "凯尔特人", "掘金", "独行侠", "中国男篮", "中国女篮", "詹姆斯", "库里", "约基奇", "东契奇", "杜兰特"] }
+          ],
+          "suggestedSources": ["nba.com/news"]
+        },
+        {
+          "key": "tennis",
+          "title": "网球",
+          "description": "大满贯、ATP、WTA 和球员动态",
+          "searchTerms": ["网球新闻", "大满贯", "ATP", "WTA"],
+          "keywordGroups": [
+            { "title": "赛事", "keywords": ["大满贯", "澳网", "法网", "温网", "美网", "ATP", "WTA"] },
+            { "title": "球员", "keywords": ["郑钦文", "德约科维奇", "阿尔卡拉斯", "辛纳", "纳达尔", "费德勒", "萨巴伦卡", "斯瓦泰克"] }
+          ]
+        },
+        {
+          "key": "athletics",
+          "title": "田径",
+          "description": "田径、跑步、马拉松和世界纪录",
+          "searchTerms": ["田径新闻", "马拉松", "短跑", "田径世锦赛"],
+          "keywordGroups": [
+            { "title": "项目", "keywords": ["田径", "跑步", "短跑", "中长跑", "马拉松", "跳高", "跳远", "铅球", "标枪", "竞走"] },
+            { "title": "赛事与人物", "keywords": ["世锦赛", "奥运资格", "钻石联赛", "世界纪录", "苏炳添", "谢震业", "巩立姣"] }
+          ]
+        },
+        {
+          "key": "general_sports",
+          "title": "综合体育",
+          "description": "无法归入具体项目的综合体育与赛事运营",
+          "searchTerms": ["综合体育", "奥运", "亚运", "体育赛事"],
+          "keywordGroups": [
+            { "title": "综合赛事", "keywords": ["奥运", "亚运", "全运会", "综合赛事", "羽毛球", "乒乓球", "排球", "游泳", "体操", "冰雪运动", "格斗", "拳击", "斯诺克", "赛车", "F1", "电竞赛事"] },
+            { "title": "运营治理", "keywords": ["转播权", "票务", "赞助", "商业价值", "禁赛", "反兴奋剂"] }
+          ],
+          "suggestedSources": ["olympics.com/en/news", "formula1.com/en/latest"]
+        }
+      ]
+    },
+    {
+      "key": "health_lifestyle",
+      "title": "健康生活",
+      "description": "健康、食品安全、亲子和教育",
+      "themes": [
+        {
+          "key": "health",
+          "title": "健康",
+          "description": "医疗、公共卫生、药品和生活方式",
+          "searchTerms": ["健康新闻", "医疗", "公共卫生", "新药", "运动健康"],
+          "keywordGroups": [
+            { "title": "医疗", "keywords": ["医疗", "新药", "临床试验", "疫苗", "医保", "医院", "罕见病", "癌症", "糖尿病", "心血管", "阿尔茨海默病"] },
+            { "title": "生活方式", "keywords": ["睡眠", "健身", "营养", "心理健康", "减脂", "抗衰", "运动健康"] },
+            { "title": "医疗科技", "keywords": ["医疗 AI", "可穿戴设备", "基因检测", "远程医疗", "手术机器人"] }
+          ],
+          "suggestedSources": ["who.int", "nih.gov", "nejm.org"]
+        },
+        {
+          "key": "food_safety",
+          "title": "食品安全",
+          "description": "食品监管、召回、营养和餐饮安全",
+          "searchTerms": ["食品安全", "食品监管", "食品召回", "餐饮安全"],
+          "keywordGroups": [
+            { "title": "监管", "keywords": ["抽检", "召回", "处罚", "市场监管", "添加剂", "农残", "标签", "进口食品"] },
+            { "title": "品类与餐饮", "keywords": ["乳制品", "肉类", "水产", "预制菜", "饮料", "保健品", "零食", "外卖", "后厨", "学校食堂", "冷链", "明厨亮灶"] }
+          ]
+        },
+        {
+          "key": "parenting",
+          "title": "亲子",
+          "description": "育儿、儿童健康、家庭教育和母婴消费",
+          "searchTerms": ["亲子新闻", "育儿", "儿童健康", "家庭教育"],
+          "keywordGroups": [
+            { "title": "成长健康", "keywords": ["儿童健康", "疫苗", "近视", "睡眠", "身高", "过敏", "儿童心理", "运动"] },
+            { "title": "教育陪伴", "keywords": ["幼儿园", "小学", "阅读", "英语启蒙", "数学思维", "兴趣班", "研学", "家庭教育"] },
+            { "title": "家庭消费", "keywords": ["母婴", "奶粉", "玩具", "童装", "安全座椅", "儿童食品", "亲子游", "儿童保险"] }
+          ]
+        },
+        {
+          "key": "education",
+          "title": "教育",
+          "description": "学校、考试、在线学习和教育政策",
+          "searchTerms": ["教育新闻", "学校", "考试", "在线学习", "教育政策"],
+          "keywordGroups": [
+            { "title": "升学考试", "keywords": ["高考", "中考", "考研", "招生", "录取", "考试"] },
+            { "title": "高等教育", "keywords": ["高校", "大学排名", "科研", "学科建设", "就业", "奖学金"] },
+            { "title": "学习与治理", "keywords": ["留学", "签证", "托福", "雅思", "在线课程", "AI 教育", "职业教育", "校园安全", "教师招聘", "双减", "教育公平"] }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "entertainment_culture",
+      "title": "文娱",
+      "description": "电影电视、音乐、图书和游戏",
+      "themes": [
+        {
+          "key": "film_tv",
+          "title": "电影电视",
+          "description": "电影、剧集、综艺、票房和流媒体",
+          "searchTerms": ["电影", "电视剧", "票房", "流媒体", "综艺"],
+          "keywordGroups": [
+            { "title": "内容", "keywords": ["电影", "电视剧", "剧集", "票房", "院线", "流媒体", "短剧", "综艺", "动画", "纪录片", "IP 改编"] },
+            { "title": "奖项平台", "keywords": ["奥斯卡", "戛纳", "金鸡奖", "金像奖", "Netflix", "Disney+", "爱奇艺", "腾讯视频", "优酷"] }
+          ]
+        },
+        {
+          "key": "music",
+          "title": "音乐",
+          "description": "歌手、专辑、演唱会和音乐平台",
+          "searchTerms": ["音乐", "歌手", "专辑", "演唱会", "音乐节"],
+          "keywordGroups": [
+            { "title": "内容与演出", "keywords": ["歌手", "专辑", "单曲", "演唱会", "音乐节", "巡演", "古典乐", "独立音乐", "流行音乐", "摇滚", "说唱"] },
+            { "title": "平台奖项", "keywords": ["K-pop", "J-pop", "Billboard", "格莱美", "Spotify", "网易云音乐", "QQ 音乐", "版权"] }
+          ]
+        },
+        {
+          "key": "books",
+          "title": "图书",
+          "description": "出版、文学、非虚构和阅读产业",
+          "searchTerms": ["图书", "出版", "文学", "阅读", "书店"],
+          "keywordGroups": [
+            { "title": "类型", "keywords": ["文学", "非虚构", "科幻", "漫画", "童书", "电子书", "有声书"] },
+            { "title": "产业奖项", "keywords": ["出版", "文学奖", "诺贝尔文学奖", "雨果奖", "茅盾文学奖", "作家", "书店", "翻译", "版权", "出版社"] }
+          ]
+        },
+        {
+          "key": "gaming",
+          "title": "游戏",
+          "description": "游戏产品、电竞、平台和行业监管",
+          "searchTerms": ["游戏新闻", "电竞", "游戏行业", "新游", "游戏公司"],
+          "keywordGroups": [
+            { "title": "产品", "keywords": ["手游", "主机游戏", "PC 游戏", "独立游戏", "开放世界", "二次元", "买断制", "内购", "新游"] },
+            { "title": "行业", "keywords": ["电竞", "版号", "流水", "出海", "云游戏", "游戏引擎", "AI NPC", "反作弊", "直播"] },
+            { "title": "公司平台", "keywords": ["腾讯游戏", "网易游戏", "米哈游", "Steam", "任天堂", "索尼", "Xbox", "Epic"] }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "industry",
+      "title": "产业",
+      "description": "汽车、能源、房产、旅游和职场",
+      "themes": [
+        {
+          "key": "auto",
+          "title": "汽车",
+          "description": "新能源车、智能驾驶、车企和供应链",
+          "searchTerms": ["汽车新闻", "新能源车", "智能驾驶", "车企", "汽车供应链"],
+          "keywordGroups": [
+            { "title": "新能源与智能化", "keywords": ["新能源车", "电动车", "插混", "固态电池", "充电桩", "换电", "续航", "电池回收", "智能驾驶", "自动驾驶", "Robotaxi", "激光雷达"] },
+            { "title": "车企与市场", "keywords": ["特斯拉", "比亚迪", "蔚来", "小鹏", "理想", "小米汽车", "销量", "价格战", "召回", "补贴", "出口", "二手车"] }
+          ],
+          "suggestedSources": ["autonews.com", "electrek.co", "insideevs.com"]
+        },
+        {
+          "key": "energy",
+          "title": "能源",
+          "description": "电力、油气、储能、光伏和能源政策",
+          "searchTerms": ["能源新闻", "电力", "油气", "储能", "光伏"],
+          "keywordGroups": [
+            { "title": "电力与新能源", "keywords": ["电力", "电网", "电价", "火电", "水电", "核电", "虚拟电厂", "光伏", "风电", "储能", "氢能", "海上风电"] },
+            { "title": "传统能源与政策", "keywords": ["原油", "天然气", "煤炭", "LNG", "OPEC", "油价", "碳交易", "绿电", "容量电价"] }
+          ]
+        },
+        {
+          "key": "real_estate",
+          "title": "房产",
+          "description": "楼市政策、租房、城市更新和地产公司",
+          "searchTerms": ["房产新闻", "楼市", "租房", "房地产政策", "城市更新"],
+          "keywordGroups": [
+            { "title": "市场政策", "keywords": ["房价", "成交量", "新房", "二手房", "租金", "土地拍卖", "库存", "限购", "房贷利率", "公积金", "保障房"] },
+            { "title": "居住公司", "keywords": ["城中村改造", "地产公司", "物业", "债务重组", "交付", "长租公寓", "学区房", "装修", "城市更新"] }
+          ]
+        },
+        {
+          "key": "travel",
+          "title": "旅游",
+          "description": "航线、签证、目的地、酒店和旅行消费",
+          "searchTerms": ["旅游新闻", "航线", "签证", "酒店", "目的地"],
+          "keywordGroups": [
+            { "title": "出行政策", "keywords": ["签证", "免签", "入境政策", "海关", "退税", "旅行保险", "航线", "机票", "高铁", "邮轮", "酒店", "民宿"] },
+            { "title": "目的地方式", "keywords": ["日本", "泰国", "欧洲旅行", "新加坡", "澳洲", "新疆", "城市周末", "亲子游", "自驾", "徒步", "海岛", "滑雪"] }
+          ]
+        },
+        {
+          "key": "career",
+          "title": "职场",
+          "description": "招聘、薪酬、组织变化和职业发展",
+          "searchTerms": ["职场新闻", "招聘", "薪酬", "裁员", "职业发展"],
+          "keywordGroups": [
+            { "title": "招聘薪酬", "keywords": ["校招", "社招", "实习", "远程办公", "灵活用工", "岗位需求", "薪酬", "年终奖", "期权", "福利", "涨薪", "降薪"] },
+            { "title": "组织技能", "keywords": ["裁员", "组织调整", "并岗", "外包", "管理层", "绩效", "工时", "劳动争议", "AI 技能", "编程", "数据分析", "产品经理"] }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "environment",
+      "title": "环境",
+      "description": "气候、自然灾害和环保",
+      "themes": [
+        {
+          "key": "climate",
+          "title": "气候",
+          "description": "极端天气、减排和气候政策",
+          "searchTerms": ["气候新闻", "极端天气", "减排", "气候政策"],
+          "keywordGroups": [
+            { "title": "天气与政策", "keywords": ["高温", "暴雨", "台风", "洪水", "干旱", "山火", "寒潮", "厄尔尼诺", "碳中和", "碳交易", "碳关税", "减排", "COP", "绿色金融", "ESG", "气候披露"] }
+          ]
+        },
+        {
+          "key": "natural_disasters",
+          "title": "自然灾害",
+          "description": "灾害预警、救援和应急响应",
+          "searchTerms": ["自然灾害", "地震", "洪水", "台风", "应急响应"],
+          "keywordGroups": [
+            { "title": "灾害类型", "keywords": ["地震", "洪水", "山洪", "泥石流", "台风", "飓风", "龙卷风", "暴雪", "寒潮", "高温", "干旱", "山火", "火山", "海啸"] },
+            { "title": "应急", "keywords": ["灾害预警", "应急响应", "救援", "疏散", "停课", "停工", "停运", "防汛", "抗旱"] }
+          ]
+        },
+        {
+          "key": "environmental_protection",
+          "title": "环保",
+          "description": "污染治理、生态保护和可持续发展",
+          "searchTerms": ["环保", "环境", "污染", "生态修复", "可持续发展"],
+          "keywordGroups": [
+            { "title": "污染治理", "keywords": ["空气质量", "水污染", "土壤污染", "塑料污染", "垃圾处理", "垃圾分类", "环境监管", "排污", "环评"] },
+            { "title": "生态产业", "keywords": ["生物多样性", "生态修复", "海洋保护", "森林保护", "碳排放", "循环经济", "环保设备", "绿色制造", "可持续发展"] }
+          ]
+        }
+      ]
+    }
+  ]
+}

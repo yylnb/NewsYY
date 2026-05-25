@@ -8,6 +8,7 @@
     "start": "node --experimental-transform-types --env-file=.env src/server.ts",
     "seed": "node --experimental-transform-types --env-file=.env src/scripts/seed.ts",
     "collect": "node --experimental-transform-types --env-file=.env src/scripts/collect.ts",
+    "clear:articles": "node --experimental-transform-types --env-file=.env src/scripts/clear-articles.ts",
     "assess": "node --experimental-transform-types --env-file=.env src/scripts/assess.ts",
     "tag": "node --experimental-transform-types --env-file=.env src/scripts/tag.ts",
     "db:generate": "prisma generate",

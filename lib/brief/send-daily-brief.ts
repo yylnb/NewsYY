@@ -29,6 +29,7 @@ import { fetchArticleCandidatesFromHub } from "../vendors/article-source-hub.ts"
 import { searchWithZhipuRequest } from "../vendors/zhipu-search.ts";
 import { getBeijingDate } from "./date.ts";
 import { getDefaultTopics, getTopicsFromPreset, type BriefTopic } from "./topic-config.ts";
+import { getCanonicalKeyword, normalizeKeywordToken } from "./topic-taxonomy.ts";
 
 export type SendDailyBriefOptions = {
   idempotencyKey?: string;
@@ -505,7 +506,7 @@ function parseKeywordList(value: string) {
 }
 
 function normalizeKeywordForMatch(value: string) {
-  return value.toLowerCase().replace(/\s+/g, "");
+  return normalizeKeywordToken(getCanonicalKeyword(value));
 }
 
 function describeContentStyle(contentStyle: UserBriefPreferences["contentStyle"]) {

@@ -1,4 +1,5 @@
 import type { DailyBrief } from "../brief/types.ts";
+import { getTopicThemeByKey } from "../brief/topic-taxonomy.ts";
 
 export type RenderBriefEmailOptions = {
   unsubscribeUrl?: string;
@@ -81,15 +82,17 @@ function renderUnsubscribeFooter(unsubscribeUrl: string | undefined) {
 }
 
 function getSectionColor(key: DailyBrief["sections"][number]["key"]) {
-  if (key === "tech") {
+  const categoryKey = getTopicThemeByKey(key)?.categoryKey ?? key;
+
+  if (categoryKey === "tech") {
     return "#175fd6";
   }
 
-  if (key === "world") {
+  if (categoryKey === "international" || categoryKey === "environment") {
     return "#17634a";
   }
 
-  if (key === "sports" || key === "football") {
+  if (categoryKey === "sports") {
     return "#b42335";
   }
 

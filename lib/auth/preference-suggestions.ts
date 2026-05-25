@@ -10,7 +10,7 @@ type SuggestionPayload = {
 
 export async function suggestPreferenceExpansion(preferences: UserBriefPreferences) {
   const topics = getTopicsFromPreset(preferences.topicPreset);
-  const topicTitles = topics.map((topic) => topic.title).join("、") || "科技、全球、体育";
+  const topicTitles = topics.map((topic) => topic.title).join("、") || "AI、全球要闻、足球";
 
   if (isMockModeEnabled()) {
     return {

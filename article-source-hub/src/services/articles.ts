@@ -209,10 +209,9 @@ export async function listCandidateArticles(input: {
   const prisma = getPrismaClient();
   const sinceDate = parseSince(input.since) ?? new Date(Date.now() - 24 * 60 * 60 * 1000);
   const limit = clampLimit(input.limit);
-  const themeKeys = getThemeKeyAliases(input.themeKey);
   const articles = await prisma.article.findMany({
     where: {
-      primaryThemeKey: { in: themeKeys },
+      primaryThemeKey: input.themeKey,
       assessmentStatus: "success",
       qualityScore: { not: null },
       scoreImportance: { not: null },
@@ -260,10 +259,6 @@ export async function listCandidateArticles(input: {
       .filter((name, index, names) => names.findIndex((candidate) => candidate.toLowerCase() === name.toLowerCase()) === index)
       .sort((left, right) => left.localeCompare(right)),
   }));
-}
-
-function getThemeKeyAliases(themeKey: string) {
-  return themeKey === "sports" ? ["sports", "football"] : [themeKey];
 }
 
 function getAssessmentResetData(nextStatus: "pending" | "missing_content", currentStatus: string) {

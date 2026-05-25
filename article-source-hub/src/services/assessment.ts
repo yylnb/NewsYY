@@ -1,32 +1,13 @@
 import { getPrismaClient } from "../db/prisma.ts";
 import { generateJsonWithDeepSeek } from "../vendors/deepseek.ts";
 import { slugify } from "./articles.ts";
-
-const THEME_KEYS = [
-  "tech",
-  "ai",
-  "politics",
-  "world",
-  "finance",
-  "business",
-  "health",
-  "travel",
-  "science",
-  "sports",
-  "culture",
-  "education",
-  "auto",
-  "energy",
-  "consumer",
-  "gaming",
-  "law",
-  "career",
-  "parenting",
-  "real_estate",
-  "city_life",
-  "food_safety",
-  "climate",
-];
+import {
+  TOPIC_THEME_KEYS,
+  formatThemePromptReference,
+  getCanonicalKeyword,
+  getStandardKeywordLabels,
+  getTopicThemeByKey,
+} from "../config/topic-taxonomy.ts";
 
 type AssessmentPayload = {
   aiSummary?: unknown;
@@ -37,6 +18,8 @@ type AssessmentPayload = {
   accessibilityScore?: unknown;
   credibilityScore?: unknown;
 };
+
+const THEME_PROMPT_REFERENCE = formatThemePromptReference();
 
 export type AssessmentResult = {
   checkedCount: number;
@@ -49,6 +32,7 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
   const prisma = getPrismaClient();
   const batchSize = readAssessmentBatchSize();
   const maxPerRun = readAssessmentMaxPerRun(batchSize);
+  const concurrency = readAssessmentConcurrency();
   const model = process.env.ARTICLE_ASSESSMENT_MODEL?.trim() || "deepseek-v4-flash";
   if (!process.env.DEEPSEEK_API_KEY?.trim()) {
     console.warn("[article-assessment] skipped because DEEPSEEK_API_KEY is not configured");
@@ -66,7 +50,7 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
     skippedCount: 0,
   };
 
-  console.log("[article-assessment] start", { batchSize, maxPerRun, model });
+  console.log("[article-assessment] start", { batchSize, maxPerRun, concurrency, model });
 
   while (result.checkedCount < maxPerRun) {
     const articles = await loadPendingAssessmentArticles(Math.min(batchSize, maxPerRun - result.checkedCount));
@@ -75,77 +59,113 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
       break;
     }
 
-    for (const article of articles) {
-      result.checkedCount += 1;
+    const checkedOffset = result.checkedCount;
+    const outcomes = await mapWithConcurrency(articles, concurrency, (article, index) =>
+      assessOneArticle(article, model, checkedOffset + index + 1),
+    );
 
-      if (!article.contentText?.trim() && !article.summary?.trim()) {
-        await prisma.article.update({
-          where: { id: article.id },
-          data: {
-            assessmentStatus: "missing_content",
-            assessmentError: "Article summary or body is required for assessment.",
-          },
-        });
-        result.skippedCount += 1;
-        continue;
-      }
-
-      try {
-        console.log("[article-assessment] assessing", {
-          checked: result.checkedCount,
-          sourceName: article.sourceName,
-          title: article.title.slice(0, 80),
-        });
-        const assessment = await requestAssessmentWithRetry(article, model);
-        const qualityScore = calculateQualityScore(assessment);
-
-        await prisma.article.update({
-          where: { id: article.id },
-          data: {
-            aiSummary: assessment.aiSummary,
-            primaryThemeKey: assessment.primaryThemeKey,
-            scoreImportance: assessment.importanceScore,
-            scoreTimeliness: assessment.timelinessScore,
-            scoreAccessibility: assessment.accessibilityScore,
-            scoreCredibility: assessment.credibilityScore,
-            qualityScore,
-            assessmentModel: model,
-            assessedAt: new Date(),
-            assessmentStatus: "success",
-            assessmentError: null,
-          },
-        });
-        await replaceAiTags(article.id, assessment.tags);
-        result.assessedCount += 1;
-        console.log("[article-assessment] assessed", {
-          checked: result.checkedCount,
-          sourceName: article.sourceName,
-          title: article.title.slice(0, 80),
-          primaryThemeKey: assessment.primaryThemeKey,
-          qualityScore,
-        });
-      } catch (error) {
-        const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown assessment error";
-        await prisma.article.update({
-          where: { id: article.id },
-          data: {
-            assessmentStatus: "failed",
-            assessmentError: message,
-          },
-        });
-        result.failedCount += 1;
-        console.error("[article-assessment] failed", {
-          checked: result.checkedCount,
-          sourceName: article.sourceName,
-          title: article.title.slice(0, 80),
-          message,
-        });
-      }
+    result.checkedCount += articles.length;
+    for (const outcome of outcomes) {
+      result.assessedCount += outcome.assessedCount;
+      result.failedCount += outcome.failedCount;
+      result.skippedCount += outcome.skippedCount;
     }
   }
 
   console.log("[article-assessment] finished", result);
   return result;
+}
+
+type PendingAssessmentArticle = Awaited<ReturnType<typeof loadPendingAssessmentArticles>>[number];
+
+async function assessOneArticle(
+  article: PendingAssessmentArticle,
+  model: string,
+  checked: number,
+): Promise<Pick<AssessmentResult, "assessedCount" | "failedCount" | "skippedCount">> {
+  const prisma = getPrismaClient();
+
+  if (!article.contentText?.trim() && !article.summary?.trim()) {
+    await prisma.article.update({
+      where: { id: article.id },
+      data: {
+        assessmentStatus: "missing_content",
+        assessmentError: "Article summary or body is required for assessment.",
+      },
+    });
+    return { assessedCount: 0, failedCount: 0, skippedCount: 1 };
+  }
+
+  try {
+    console.log("[article-assessment] assessing", {
+      checked,
+      sourceName: article.sourceName,
+      title: article.title.slice(0, 80),
+    });
+    const assessment = await requestAssessmentWithRetry(article, model);
+    const qualityScore = calculateQualityScore(assessment);
+
+    await prisma.article.update({
+      where: { id: article.id },
+      data: {
+        aiSummary: assessment.aiSummary,
+        primaryThemeKey: assessment.primaryThemeKey,
+        scoreImportance: assessment.importanceScore,
+        scoreTimeliness: assessment.timelinessScore,
+        scoreAccessibility: assessment.accessibilityScore,
+        scoreCredibility: assessment.credibilityScore,
+        qualityScore,
+        assessmentModel: model,
+        assessedAt: new Date(),
+        assessmentStatus: "success",
+        assessmentError: null,
+      },
+    });
+    await replaceAiTags(article.id, assessment.tags);
+    console.log("[article-assessment] assessed", {
+      checked,
+      sourceName: article.sourceName,
+      title: article.title.slice(0, 80),
+      primaryThemeKey: assessment.primaryThemeKey,
+      qualityScore,
+    });
+    return { assessedCount: 1, failedCount: 0, skippedCount: 0 };
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown assessment error";
+    await prisma.article.update({
+      where: { id: article.id },
+      data: {
+        assessmentStatus: "failed",
+        assessmentError: message,
+      },
+    });
+    console.error("[article-assessment] failed", {
+      checked,
+      sourceName: article.sourceName,
+      title: article.title.slice(0, 80),
+      message,
+    });
+    return { assessedCount: 0, failedCount: 1, skippedCount: 0 };
+  }
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  task: (item: T, index: number) => Promise<R>,
+) {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await task(items[index], index);
+    }
+  });
+
+  await Promise.all(workers);
+  return results;
 }
 
 function loadPendingAssessmentArticles(limit: number) {
@@ -239,7 +259,10 @@ function buildAssessmentMessages(article: {
     {
       role: "user" as const,
       content: `当前北京时间：${now}
-可选主题 key：${THEME_KEYS.join(", ")}
+可选细主题 key（只能输出这些 key，不能输出大类 key）：${TOPIC_THEME_KEYS.join(", ")}
+
+主题与标准关键词池：
+${THEME_PROMPT_REFERENCE}
 
 评分规则：
 - importanceScore：0-100，重要性，占总分40%。判断这篇文章会影响多少人、哪些行业、哪些决策；重点考虑受众广度、政策影响力、经济影响力、产业影响力和社会影响力。
@@ -272,12 +295,17 @@ ${body}
 输出 JSON schema：
 {
   "aiSummary": "80字以内中文摘要",
-  "primaryThemeKey": "必须是可选主题 key 之一",
-  "tags": ["2到8个中文或英文短标签，可自由生成"],
+  "primaryThemeKey": "必须是可选细主题 key 之一，不能是大类 key",
+  "tags": ["5到20个中文或英文短标签。优先从该主题的标准关键词池选择；必要时再补充自由短标签。涉及 OpenAI 时优先输出标准 OpenAI；涉及巴塞罗那俱乐部时优先输出标准 巴萨"],
   "importanceScore": 0,
   "timelinessScore": 0,
   "accessibilityScore": 0
-}`,
+}
+
+硬性归类规则：
+1. sports/general_sports 只用于文章主内容无法归入 football、basketball、tennis、athletics 等具体项目的综合体育新闻。
+2. 不要因为文章提到某位跨项目运动员、俱乐部来源名、广告上下文或泛体育标签，就把文章强行归入该运动员原本所属项目。
+3. 如果文章主内容是高尔夫、赛车、冰壶、护具、体育商业、综合赛事运营等未单独设 key 的体育内容，应输出 general_sports。`,
     },
   ];
 }
@@ -289,7 +317,7 @@ function normalizeAssessment(value: unknown) {
 
   const payload = value as AssessmentPayload;
   const primaryThemeKey = typeof payload.primaryThemeKey === "string" ? payload.primaryThemeKey.trim() : "";
-  if (!THEME_KEYS.includes(primaryThemeKey)) {
+  if (!TOPIC_THEME_KEYS.includes(primaryThemeKey)) {
     throw new Error(`Invalid primaryThemeKey: ${primaryThemeKey || "missing"}`);
   }
 
@@ -300,8 +328,8 @@ function normalizeAssessment(value: unknown) {
 
   return {
     aiSummary,
+    tags: normalizeTags(payload.tags, primaryThemeKey),
     primaryThemeKey,
-    tags: normalizeTags(payload.tags),
     importanceScore: readScore(payload.importanceScore, "importanceScore"),
     timelinessScore: readScore(payload.timelinessScore, "timelinessScore"),
     accessibilityScore: readScore(payload.accessibilityScore, "accessibilityScore"),
@@ -348,20 +376,45 @@ async function replaceAiTags(articleId: string, tagNames: string[]) {
   }
 }
 
-function normalizeTags(value: unknown) {
+function normalizeTags(value: unknown, primaryThemeKey: string) {
   if (!Array.isArray(value)) {
-    return [];
+    throw new Error("Assessment tags must be an array.");
   }
 
-  return Array.from(
+  const tags = Array.from(
     new Set(
       value
         .filter((item): item is string => typeof item === "string")
         .map((item) => item.trim())
         .filter(Boolean)
+        .map(getCanonicalKeyword)
         .map((item) => item.slice(0, 40)),
     ),
-  ).slice(0, 8);
+  );
+
+  if (tags.length > 20) {
+    return tags.slice(0, 20);
+  }
+
+  if (tags.length < 5) {
+    const fallbackTags = getStandardKeywordLabels(primaryThemeKey)
+      .filter((keyword) => !tags.includes(keyword))
+      .slice(0, 5 - tags.length);
+    tags.push(...fallbackTags);
+  }
+
+  if (tags.length < 5) {
+    const themeTitle = getTopicThemeByKey(primaryThemeKey)?.title;
+    if (themeTitle && !tags.includes(themeTitle)) {
+      tags.push(themeTitle);
+    }
+  }
+
+  if (tags.length < 5) {
+    throw new Error(`Assessment tags must contain at least 5 items after normalization: ${tags.length}`);
+  }
+
+  return tags.slice(0, 20);
 }
 
 function calculateQualityScore(input: {
@@ -395,7 +448,12 @@ function readAssessmentBatchSize() {
 
 function readAssessmentMaxPerRun(batchSize: number) {
   const parsed = Number(process.env.ARTICLE_ASSESSMENT_MAX_PER_RUN);
-  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 300) : Math.max(batchSize, 120);
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 5000) : Math.max(batchSize, 300);
+}
+
+function readAssessmentConcurrency() {
+  const parsed = Number(process.env.ARTICLE_ASSESSMENT_CONCURRENCY);
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 10) : 5;
 }
 
 function readAssessmentMaxChars() {
