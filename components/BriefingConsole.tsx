@@ -24,8 +24,8 @@ import {
 } from "@/lib/brief/topic-config";
 
 const STEP_DEFINITIONS = [
-  { key: "searching", label: "Search", copy: "检索智谱搜索候选信息" },
-  { key: "generating", label: "Generate", copy: "生成结构化晨报内容" },
+  { key: "searching", label: "Source", copy: "筛选近 24 小时高分素材" },
+  { key: "generating", label: "Summarize", copy: "按主题生成分点晨报" },
   { key: "rendering", label: "Render", copy: "整理预览与邮件排版" },
   { key: "sending", label: "Send", copy: "发送邮件并返回结果" },
 ] as const;
