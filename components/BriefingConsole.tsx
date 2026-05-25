@@ -43,6 +43,7 @@ const INITIAL_BRIEF: DailyBrief = {
           title: "AI 产品与芯片供应链继续成为科技主线",
           summary: "晨报会把产品发布、模型进展、芯片公司动态合并成少量高信噪比条目。",
           whyItMatters: "适合在通勤前快速判断哪些变化值得继续追踪。",
+          impact: "标准型会继续补充这类变化对行业、产品路线或投资判断的影响。",
           sourceName: "示例来源",
           sourceUrl: "#",
         },
@@ -56,6 +57,7 @@ const INITIAL_BRIEF: DailyBrief = {
           title: "宏观、市场与公共事件按影响度排序",
           summary: "全球栏目会优先选取公开来源明确、对市场或日常判断有影响的新闻。",
           whyItMatters: "减少无关噪音，让你先看到最该知道的变化。",
+          impact: "标准型会进一步说明这些变化可能如何影响市场、政策预期或日常决策。",
           sourceName: "示例来源",
           sourceUrl: "#",
         },
@@ -69,6 +71,7 @@ const INITIAL_BRIEF: DailyBrief = {
           title: "足球、篮球、网球等赛程线索集中呈现",
           summary: "体育栏目保留比分、赛程和关键转会信息，不把邮件变成长篇赛评。",
           whyItMatters: "保持晨报节奏轻，适合每天连续阅读。",
+          impact: "标准型会补充排名、资格、转会预算或后续赛程的连锁影响。",
           sourceName: "示例来源",
           sourceUrl: "#",
         },
@@ -722,6 +725,9 @@ export function BriefingConsole({
                         <p className="preview-item-title">{item.title}</p>
                         <p className="preview-item-summary">{item.summary}</p>
                         <p className="helper-text">{item.whyItMatters}</p>
+                        <OptionalItemNote label="影响" value={item.impact} />
+                        <OptionalItemNote label="主编判断" value={item.editorView} />
+                        <OptionalItemNote label="后续观察" value={item.futureWatch} />
                       </div>
                       <a href={item.sourceUrl} target="_blank" rel="noreferrer">
                         {item.sourceName ?? "查看来源"}
@@ -749,6 +755,18 @@ function Detail({ label, value }: { label: string; value: string }) {
       <span className="result-key">{label}</span>
       <span className="result-value">{value}</span>
     </div>
+  );
+}
+
+function OptionalItemNote({ label, value }: { label: string; value?: string }) {
+  if (!value) {
+    return null;
+  }
+
+  return (
+    <p className="helper-text">
+      {label}：{value}
+    </p>
   );
 }
 

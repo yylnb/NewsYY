@@ -439,7 +439,10 @@ ${describeItemLengthRequirement(preferences.contentStyle)}
     {
       "title": "新闻标题",
       "summary": "简洁摘要",
-      "whyItMatters": "为什么重要；标准型还要写影响，深度型还要写编辑判断和后续观察",
+      "whyItMatters": "为什么重要",
+      "impact": "有什么影响。标准型和深度型必须填写；摘要型可省略",
+      "editorView": "主编判断。仅深度型必须填写，其他类型省略",
+      "futureWatch": "未来观察。仅深度型必须填写，其他类型省略",
       "sourceName": "来源名",
       "sourceUrl": "必须来自素材 url"
     }
@@ -643,11 +646,11 @@ function getSectionMaxTokens(contentStyle: UserBriefPreferences["contentStyle"])
 
 function describeItemLengthRequirement(contentStyle: UserBriefPreferences["contentStyle"]) {
   if (contentStyle === "deep") {
-    return "- 深度型：summary 写 3 到 5 句，约 160 到 240 个中文字符；whyItMatters 写 3 到 4 句，约 140 到 220 个中文字符，依次覆盖为什么重要、有什么影响、编辑判断和后续观察。";
+    return "- 深度型：summary 写 3 到 5 句，约 160 到 240 个中文字符；whyItMatters 写 1 到 2 句解释重要性；impact 写 1 到 2 句解释影响；editorView 写主编判断；futureWatch 写后续观察。";
   }
 
   if (contentStyle === "standard") {
-    return "- 标准型：summary 写 2 到 3 句，约 90 到 140 个中文字符；whyItMatters 写 2 句左右，约 80 到 130 个中文字符，既要说明为什么重要，也要说明可能带来的影响。不能写成简报型的一句话。";
+    return "- 标准型：summary 写 2 到 3 句，约 90 到 140 个中文字符；whyItMatters 写 1 到 2 句解释重要性；impact 必须另写 1 到 2 句解释会产生什么影响。不能把 impact 混在 whyItMatters 里，也不能写成简报型的一句话。";
   }
 
   return "- 摘要型：summary 写 1 到 2 句，约 45 到 80 个中文字符；whyItMatters 写 1 句，约 30 到 55 个中文字符。";
@@ -766,6 +769,9 @@ function validateDailyBriefSection(
         typeof item.whyItMatters === "string" && item.whyItMatters.trim()
           ? item.whyItMatters
           : fallback?.whyItMatters ?? "",
+      impact: readOptionalText(item.impact) ?? fallback?.impact,
+      editorView: readOptionalText(item.editorView) ?? fallback?.editorView,
+      futureWatch: readOptionalText(item.futureWatch) ?? fallback?.futureWatch,
       sourceName: typeof item.sourceName === "string" && item.sourceName.trim() ? item.sourceName : fallback?.sourceName,
       sourceUrl: item.sourceUrl,
     });
@@ -789,6 +795,9 @@ function createFallbackBriefItem(source: SearchResult, contentStyle: UserBriefPr
     title: source.title,
     summary: source.snippet || source.title,
     whyItMatters: createFallbackWhyItMatters(contentStyle),
+    impact: createFallbackImpact(contentStyle),
+    editorView: createFallbackEditorView(contentStyle),
+    futureWatch: createFallbackFutureWatch(contentStyle),
     sourceName: source.sourceName,
     sourceUrl: source.url,
   };
@@ -804,6 +813,34 @@ function createFallbackWhyItMatters(contentStyle: UserBriefPreferences["contentS
   }
 
   return "这条素材已通过 24 小时窗口、基础评分和用户偏好排序，值得在本栏目保留。";
+}
+
+function createFallbackImpact(contentStyle: UserBriefPreferences["contentStyle"]) {
+  if (contentStyle === "deep" || contentStyle === "standard") {
+    return "它可能影响读者对赛季格局、行业变化、公共议题或后续决策的判断。";
+  }
+
+  return undefined;
+}
+
+function createFallbackEditorView(contentStyle: UserBriefPreferences["contentStyle"]) {
+  if (contentStyle === "deep") {
+    return "主编判断是先看事件是否会从单点新闻扩散为更长期的结构变化。";
+  }
+
+  return undefined;
+}
+
+function createFallbackFutureWatch(contentStyle: UserBriefPreferences["contentStyle"]) {
+  if (contentStyle === "deep") {
+    return "后续重点观察排名、资格、政策、资金流向或核心当事人的下一步动作。";
+  }
+
+  return undefined;
+}
+
+function readOptionalText(value: unknown) {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
 async function withFailureMapping<T>(

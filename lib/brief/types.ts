@@ -20,6 +20,9 @@ export type DailyBriefItem = {
   title: string;
   summary: string;
   whyItMatters: string;
+  impact?: string;
+  editorView?: string;
+  futureWatch?: string;
   sourceName?: string;
   sourceUrl: string;
 };

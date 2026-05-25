@@ -20,6 +20,9 @@ export function renderBriefEmailHtml(brief: DailyBrief, options: RenderBriefEmai
                   <h3 style="margin: 0 0 7px; font-size: 16px; line-height: 1.42; font-weight: 700; color: #151515;">${escapeHtml(item.title)}</h3>
                   <p style="margin: 0 0 7px; color: #30302d; font-size: 14px; line-height: 1.62;">${escapeHtml(item.summary)}</p>
                   <p style="margin: 0 0 8px; color: #57534c; font-size: 13px; line-height: 1.58;"><strong style="color: #7a1f2d;">为什么重要：</strong>${escapeHtml(item.whyItMatters)}</p>
+                  ${renderOptionalItemLine("有什么影响", item.impact)}
+                  ${renderOptionalItemLine("主编判断", item.editorView)}
+                  ${renderOptionalItemLine("后续观察", item.futureWatch)}
                   <p style="margin: 0; font-size: 12px; line-height: 1.4;"><a href="${escapeAttribute(item.sourceUrl)}" style="color: #175fd6; text-decoration: none;">${escapeHtml(item.sourceName || item.sourceUrl)}</a></p>
                 </article>
               `,
@@ -67,6 +70,14 @@ export function renderBriefEmailHtml(brief: DailyBrief, options: RenderBriefEmai
       </body>
     </html>
   `;
+}
+
+function renderOptionalItemLine(label: string, value: string | undefined) {
+  if (!value) {
+    return "";
+  }
+
+  return `<p style="margin: 0 0 8px; color: #57534c; font-size: 13px; line-height: 1.58;"><strong style="color: #7a1f2d;">${escapeHtml(label)}：</strong>${escapeHtml(value)}</p>`;
 }
 
 function renderUnsubscribeFooter(unsubscribeUrl: string | undefined) {

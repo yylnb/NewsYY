@@ -823,6 +823,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                                 <p className="preview-item-title">{item.title}</p>
                                 <p className="preview-item-summary">{item.summary}</p>
                                 <p className="helper-text">{item.whyItMatters}</p>
+                                <OptionalItemNote label="影响" value={item.impact} />
+                                <OptionalItemNote label="主编判断" value={item.editorView} />
+                                <OptionalItemNote label="后续观察" value={item.futureWatch} />
                               </div>
                               <a href={item.sourceUrl} target="_blank" rel="noreferrer">
                                 {item.sourceName ?? "查看来源"}
@@ -902,6 +905,18 @@ function createAdminHeaders(token: string) {
   return {
     Authorization: `Bearer ${token}`,
   };
+}
+
+function OptionalItemNote({ label, value }: { label: string; value?: string }) {
+  if (!value) {
+    return null;
+  }
+
+  return (
+    <p className="helper-text">
+      {label}：{value}
+    </p>
+  );
 }
 
 function formatDateTime(value: string | null) {
