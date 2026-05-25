@@ -35,7 +35,7 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
 const STYLE_OPTIONS = [
   { value: "brief", label: "摘要型", copy: "每个主题 2 条，适合早上快速扫读。" },
   { value: "standard", label: "标准型", copy: "每个主题 4 条，兼顾覆盖和可读性。" },
-  { value: "deep", label: "深度型", copy: "每个主题 6 条，保留更多背景和后续观察。" },
+  { value: "deep", label: "深度型", copy: "每个主题 8 条，保留更多背景和后续观察。" },
 ] as const;
 
 export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
@@ -612,6 +612,9 @@ function FinalStep({
       </label>
       <label className="stack-sm" htmlFor="exclude-keywords">
         <span className="field-label">不想看到的关键词</span>
+        <p className="helper-text">
+          谨慎填写。命中文章标签时会直接扣 30 分，可能让相关素材从晨报里降序或消失。
+        </p>
         <textarea
           id="exclude-keywords"
           className="text-input textarea-input state-transition"

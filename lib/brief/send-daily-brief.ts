@@ -1,6 +1,7 @@
 import type {
   ArticleCandidate,
   DailyBrief,
+  DailyBriefItem,
   DailyBriefSection,
   SectionSearchMeta,
   SectionSearchResults,
@@ -25,7 +26,7 @@ import { isMockModeEnabled } from "../config/env.ts";
 import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
 import { generateWithDeepSeek, type DeepSeekMessage } from "../vendors/deepseek.ts";
 import { sendWithResend } from "../vendors/resend.ts";
-import { fetchArticleCandidatesFromHub } from "../vendors/article-source-hub.ts";
+import { fetchArticleCandidatesFromHub, searchWithArticleSourceHubRequest } from "../vendors/article-source-hub.ts";
 import { searchWithZhipuRequest } from "../vendors/zhipu-search.ts";
 import { getBeijingDate } from "./date.ts";
 import { getDefaultTopics, getTopicsFromPreset, type BriefTopic } from "./topic-config.ts";
@@ -52,7 +53,6 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
 };
 
 const DEFAULT_DEEPSEEK_GENERATION_MODEL = "deepseek-v4-pro";
-const DEEPSEEK_SECTION_MAX_TOKENS = 3000;
 const DEEPSEEK_SUMMARY_MAX_TOKENS = 1200;
 
 export function createRunId() {
@@ -190,12 +190,17 @@ async function selectTopicSources(
   preferences: UserBriefPreferences,
 ): Promise<SectionSearchResults> {
   const hubCandidates = await loadHubCandidates(topic.key, targetCount * 4);
-  const rankedHubCandidates = rankArticleCandidates(hubCandidates, includeKeywords);
+  const excludeKeywords = parseKeywordList(preferences.excludeKeywords);
+  const rankedHubCandidates = rankArticleCandidates(hubCandidates, includeKeywords, excludeKeywords);
   const selected = rankedHubCandidates.slice(0, targetCount);
-  const missingCount = Math.max(0, targetCount - selected.length);
-  const fallbackResults = missingCount > 0 ? await loadFallbackResults(topic, missingCount, preferences) : [];
-  const fallbackCandidates = fallbackResults.map((item, index) => fallbackToCandidate(topic.key, item, index));
-  const results = [...selected, ...fallbackCandidates].slice(0, targetCount);
+  const hubSearchMissingCount = Math.max(0, targetCount - selected.length);
+  const hubSearchResults =
+    hubSearchMissingCount > 0 ? await loadHubSearchFallbackResults(topic, hubSearchMissingCount, selected) : [];
+  const hubSearchCandidates = hubSearchResults.map((item, index) => fallbackToCandidate(topic.key, item, `hub-search-${index}`));
+  const externalMissingCount = Math.max(0, targetCount - selected.length - hubSearchCandidates.length);
+  const fallbackResults = externalMissingCount > 0 ? await loadFallbackResults(topic, externalMissingCount, preferences) : [];
+  const fallbackCandidates = fallbackResults.map((item, index) => fallbackToCandidate(topic.key, item, `zhipu-${index}`));
+  const results = [...selected, ...hubSearchCandidates, ...fallbackCandidates].slice(0, targetCount);
 
   return {
     key: topic.key,
@@ -206,15 +211,15 @@ async function selectTopicSources(
       provider: "article-source-hub+zhipu-fallback",
       sectionKey: topic.key,
       sectionTitle: topic.title,
-      requestedQueries: missingCount > 0 ? 2 : 1,
-      rawCount: hubCandidates.length + fallbackResults.length,
+      requestedQueries: hubSearchMissingCount > 0 ? (externalMissingCount > 0 ? 3 : 2) : 1,
+      rawCount: hubCandidates.length + hubSearchResults.length + fallbackResults.length,
       freshCount: results.length,
       inferredFreshCount: fallbackResults.length,
       staleDropped: 0,
       undatedDropped: 0,
       excludedDropped: 0,
       dedupedCount: results.length,
-      fallbackRequests: missingCount > 0 ? 1 : 0,
+      fallbackRequests: externalMissingCount > 0 ? 1 : 0,
     },
   };
 }
@@ -259,15 +264,40 @@ async function loadFallbackResults(topic: BriefTopic, count: number, preferences
   return results.slice(0, count);
 }
 
-function rankArticleCandidates(candidates: ArticleCandidate[], includeKeywords: string[]) {
+async function loadHubSearchFallbackResults(topic: BriefTopic, count: number, existingCandidates: ArticleCandidate[]) {
+  if (!process.env.ARTICLE_SOURCE_HUB_BASE_URL?.trim()) {
+    return [];
+  }
+
+  const existingUrls = new Set(existingCandidates.map((candidate) => candidate.url));
+  const results = await searchWithArticleSourceHubRequest({
+    keyword: topic.title,
+    count: Math.max(count * 3, 10),
+    recencyFilter: "oneDay",
+  }).catch((error) => {
+    console.warn("[article-source-hub] broad fallback skipped", {
+      topic: topic.key,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return [] satisfies SearchResult[];
+  });
+
+  return results.filter((item) => item.url && !existingUrls.has(item.url)).slice(0, count);
+}
+
+function rankArticleCandidates(candidates: ArticleCandidate[], includeKeywords: string[], excludeKeywords: string[]) {
   return candidates
     .map((candidate) => {
       const preferenceScore = getPreferenceScore(candidate, includeKeywords);
-      const finalScore = Number((candidate.qualityScore * 0.7 + preferenceScore * 0.3).toFixed(2));
+      const excludedKeywordPenalty = getExcludedKeywordPenalty(candidate, excludeKeywords);
+      const finalScore = Number(
+        Math.max(0, candidate.qualityScore * 0.7 + preferenceScore * 0.3 - excludedKeywordPenalty).toFixed(2),
+      );
 
       return {
         ...candidate,
         preferenceScore,
+        excludedKeywordPenalty,
         finalScore,
       };
     })
@@ -283,10 +313,19 @@ function getPreferenceScore(candidate: ArticleCandidate, includeKeywords: string
   return includeKeywords.some((keyword) => tags.has(normalizeKeywordForMatch(keyword))) ? 100 : 0;
 }
 
-function fallbackToCandidate(themeKey: string, item: SearchResult, index: number): ArticleCandidate {
+function getExcludedKeywordPenalty(candidate: ArticleCandidate, excludeKeywords: string[]) {
+  if (excludeKeywords.length === 0) {
+    return 0;
+  }
+
+  const tags = new Set(candidate.tags.map(normalizeKeywordForMatch));
+  return excludeKeywords.some((keyword) => tags.has(normalizeKeywordForMatch(keyword))) ? 30 : 0;
+}
+
+function fallbackToCandidate(themeKey: string, item: SearchResult, suffix: string | number): ArticleCandidate {
   return {
     ...item,
-    id: `fallback-${themeKey}-${index}-${item.url || item.title}`,
+    id: `fallback-${themeKey}-${suffix}-${item.url || item.title}`,
     aiSummary: item.snippet,
     primaryThemeKey: themeKey,
     tags: [],
@@ -329,10 +368,10 @@ async function generateDailyBriefSection(
 ): Promise<DailyBriefSection> {
   const rawText = await generateWithDeepSeek(buildSectionGenerationMessages(date, sectionResults, preferences), {
     model: getDeepSeekSectionModel(),
-    maxTokens: DEEPSEEK_SECTION_MAX_TOKENS,
+    maxTokens: getSectionMaxTokens(preferences.contentStyle),
   });
   const parsed = parseBriefJson(runId, rawText);
-  return validateDailyBriefSection(runId, parsed, sectionResults);
+  return validateDailyBriefSection(runId, parsed, sectionResults, preferences.contentStyle);
 }
 
 async function generateDailyBriefSummary(
@@ -382,6 +421,16 @@ function buildSectionGenerationMessages(
 请基于以下素材生成栏目 JSON：
 ${JSON.stringify(sectionResults.results, null, 2)}
 
+硬性要求：
+1. 这些素材已经由系统完成 24 小时过滤、评分和用户偏好排序；不要再删除、合并或替换素材。
+2. 必须输出 exactly ${sectionResults.results.length} 个 items，逐条对应上方每一条素材。
+3. 每个素材的 url 必须且只能出现一次，items 顺序保持与素材顺序一致。
+4. 如果多个素材属于同一事件，也要分别保留为独立 item，不要擅自合并。
+
+单条长度要求：
+${describeItemLengthRequirement(preferences.contentStyle)}
+足球类素材尤其要交代比分/排名/资格变化/后续影响，不要只写一句标题复述。
+
 输出 JSON schema：
 {
   "key": "${sectionResults.key}",
@@ -390,7 +439,7 @@ ${JSON.stringify(sectionResults.results, null, 2)}
     {
       "title": "新闻标题",
       "summary": "简洁摘要",
-      "whyItMatters": "为什么重要",
+      "whyItMatters": "为什么重要；标准型还要写影响，深度型还要写编辑判断和后续观察",
       "sourceName": "来源名",
       "sourceUrl": "必须来自素材 url"
     }
@@ -418,6 +467,10 @@ function buildSummaryGenerationMessages(
 
 已生成栏目：
 ${JSON.stringify(sections, null, 2)}
+
+硬性要求：
+1. 只能概括这些已生成栏目，不得新增、删除、改写栏目 items。
+2. 不要输出 sections 或 items；栏目内容由上一阶段结果原样保留。
 
 输出 JSON schema：
 {
@@ -493,7 +546,7 @@ function getSelectedTopics(preferences: UserBriefPreferences) {
 
 function getTargetItemCount(contentStyle: UserBriefPreferences["contentStyle"]) {
   if (contentStyle === "deep") {
-    return 6;
+    return 8;
   }
 
   if (contentStyle === "standard") {
@@ -562,18 +615,42 @@ function normalizeKeywordForMatch(value: string) {
 
 function describeContentStyle(contentStyle: UserBriefPreferences["contentStyle"]) {
   if (contentStyle === "deep") {
-    return "深度型：每个主题保留更多素材，强调背景、影响链条和后续观察。";
+    return "深度型：每个主题保留 8 条素材，单条内容要有背景、影响链条和后续观察。";
   }
 
   if (contentStyle === "standard") {
-    return "标准型：每个主题选取适中数量素材，兼顾覆盖和可读性。";
+    return "标准型：每个主题保留 4 条素材，单条摘要写 2 到 3 句，兼顾覆盖和可读性。";
   }
 
-  return "摘要型：每个主题只保留最重要素材，适合快速扫读。";
+  return "摘要型：每个主题保留 2 条素材，单条内容短，适合快速扫读。";
 }
 
 function getDeepSeekSectionModel() {
   return process.env.DEEPSEEK_SECTION_MODEL?.trim() || DEFAULT_DEEPSEEK_GENERATION_MODEL;
+}
+
+function getSectionMaxTokens(contentStyle: UserBriefPreferences["contentStyle"]) {
+  if (contentStyle === "deep") {
+    return 8000;
+  }
+
+  if (contentStyle === "standard") {
+    return 4800;
+  }
+
+  return 2600;
+}
+
+function describeItemLengthRequirement(contentStyle: UserBriefPreferences["contentStyle"]) {
+  if (contentStyle === "deep") {
+    return "- 深度型：summary 写 3 到 5 句，约 160 到 240 个中文字符；whyItMatters 写 3 到 4 句，约 140 到 220 个中文字符，依次覆盖为什么重要、有什么影响、编辑判断和后续观察。";
+  }
+
+  if (contentStyle === "standard") {
+    return "- 标准型：summary 写 2 到 3 句，约 90 到 140 个中文字符；whyItMatters 写 2 句左右，约 80 到 130 个中文字符，既要说明为什么重要，也要说明可能带来的影响。不能写成简报型的一句话。";
+  }
+
+  return "- 摘要型：summary 写 1 到 2 句，约 45 到 80 个中文字符；whyItMatters 写 1 句，约 30 到 55 个中文字符。";
 }
 
 function getDeepSeekSummaryModel() {
@@ -649,6 +726,7 @@ function validateDailyBriefSection(
   runId: string,
   value: unknown,
   expectedSection: SectionSearchResults,
+  contentStyle: UserBriefPreferences["contentStyle"],
 ): DailyBriefSection {
   if (!isRecord(value) || !Array.isArray(value.items)) {
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目结构不合法");
@@ -659,17 +737,14 @@ function validateDailyBriefSection(
   }
 
   const allowedSourceUrls = new Set(expectedSection.results.map((item) => item.url));
-  const items = value.items.map((item) => {
+  const generatedByUrl = new Map<string, DailyBriefItem>();
+
+  for (const item of value.items) {
     if (!isRecord(item)) {
       throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报条目结构不合法");
     }
 
-    if (
-      typeof item.title !== "string" ||
-      typeof item.summary !== "string" ||
-      typeof item.whyItMatters !== "string" ||
-      typeof item.sourceUrl !== "string"
-    ) {
+    if (typeof item.sourceUrl !== "string") {
       throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报条目缺少必要字段");
     }
 
@@ -677,16 +752,28 @@ function validateDailyBriefSection(
       throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", `晨报条目来源链接不属于栏目 ${expectedSection.key}`);
     }
 
-    return {
-      title: item.title,
-      summary: item.summary,
-      whyItMatters: item.whyItMatters,
-      sourceName: typeof item.sourceName === "string" ? item.sourceName : undefined,
-      sourceUrl: item.sourceUrl,
-    };
-  });
+    if (generatedByUrl.has(item.sourceUrl)) {
+      continue;
+    }
 
-  if (items.length < 1 || items.length > expectedSection.results.length) {
+    const source = expectedSection.results.find((expected) => expected.url === item.sourceUrl);
+    const fallback = source ? createFallbackBriefItem(source, contentStyle) : undefined;
+
+    generatedByUrl.set(item.sourceUrl, {
+      title: typeof item.title === "string" && item.title.trim() ? item.title : fallback?.title ?? item.sourceUrl,
+      summary: typeof item.summary === "string" && item.summary.trim() ? item.summary : fallback?.summary ?? "",
+      whyItMatters:
+        typeof item.whyItMatters === "string" && item.whyItMatters.trim()
+          ? item.whyItMatters
+          : fallback?.whyItMatters ?? "",
+      sourceName: typeof item.sourceName === "string" && item.sourceName.trim() ? item.sourceName : fallback?.sourceName,
+      sourceUrl: item.sourceUrl,
+    });
+  }
+
+  const items = expectedSection.results.map((source) => generatedByUrl.get(source.url) ?? createFallbackBriefItem(source, contentStyle));
+
+  if (items.length !== expectedSection.results.length) {
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报栏目条目数量不合法");
   }
 
@@ -695,6 +782,28 @@ function validateDailyBriefSection(
     title: expectedSection.title,
     items,
   };
+}
+
+function createFallbackBriefItem(source: SearchResult, contentStyle: UserBriefPreferences["contentStyle"]): DailyBriefItem {
+  return {
+    title: source.title,
+    summary: source.snippet || source.title,
+    whyItMatters: createFallbackWhyItMatters(contentStyle),
+    sourceName: source.sourceName,
+    sourceUrl: source.url,
+  };
+}
+
+function createFallbackWhyItMatters(contentStyle: UserBriefPreferences["contentStyle"]) {
+  if (contentStyle === "deep") {
+    return "这条素材已通过 24 小时窗口、基础评分和用户偏好排序，值得在本栏目保留。后续应继续观察事件是否扩散到排名、资格、监管、商业或用户行为等更长期变量。";
+  }
+
+  if (contentStyle === "standard") {
+    return "这条素材已通过 24 小时窗口、基础评分和用户偏好排序，值得在本栏目保留。它可能影响读者对赛季格局、行业变化或后续决策的判断。";
+  }
+
+  return "这条素材已通过 24 小时窗口、基础评分和用户偏好排序，值得在本栏目保留。";
 }
 
 async function withFailureMapping<T>(

@@ -13,11 +13,18 @@ const children = [
     command: process.platform === "win32" ? "npm.cmd" : "npm",
     args: ["run", "dev:backend"],
   },
+  {
+    name: "article-hub",
+    color: "\u001b[35m",
+    command: process.platform === "win32" ? "npm.cmd" : "npm",
+    args: ["run", "dev"],
+    cwd: "article-source-hub",
+  },
 ];
 
 const runningChildren = children.map((child) => {
   const subprocess = spawn(child.command, child.args, {
-    cwd: process.cwd(),
+    cwd: child.cwd ?? process.cwd(),
     env: process.env,
     shell: process.platform === "win32",
     stdio: ["inherit", "pipe", "pipe"],

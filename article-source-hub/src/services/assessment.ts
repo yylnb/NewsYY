@@ -240,14 +240,11 @@ function buildAssessmentMessages(article: {
   summary: string | null;
   contentText: string | null;
 }) {
-  const now = new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date());
+  const nowDate = new Date();
+  const windowStartDate = new Date(nowDate.getTime() - 24 * 60 * 60 * 1000);
+  const now = formatBeijingDateTime(nowDate);
+  const windowStart = formatBeijingDateTime(windowStartDate);
+  const publishedAtBeijing = article.publishedAt ? formatBeijingDateTime(article.publishedAt) : "未知";
   const body = stripHtml([article.summary, article.contentText].filter(Boolean).join("\n\n")).slice(0, readAssessmentMaxChars());
 
   return [
@@ -259,6 +256,7 @@ function buildAssessmentMessages(article: {
     {
       role: "user" as const,
       content: `当前北京时间：${now}
+当前24小时窗口：北京时间 ${windowStart} 至 ${now}；UTC ${windowStartDate.toISOString()} 至 ${nowDate.toISOString()}
 可选细主题 key（只能输出这些 key，不能输出大类 key）：${TOPIC_THEME_KEYS.join(", ")}
 
 主题与标准关键词池：
@@ -272,10 +270,10 @@ ${THEME_PROMPT_REFERENCE}
   - 产业影响力：是否改变行业格局、技术路线、竞争关系或商业模式。
   - 社会影响力：是否涉及民生、公共安全、教育、医疗、环境等公共议题。
 - timelinessScore：0-100，时效性，占总分40%。结合当前北京时间和文章发布时间判断是不是“现在就该知道”；重点考虑发布时间新鲜度、进展紧迫性、持续追踪价值和过期惩罚。
-  - 发布时间新鲜度：是否在最近24小时内，或刚刚发生。
+  - 发布时间新鲜度：最近24小时内一律平等对待，不要因为 23 小时前发布就低于刚刚发布；24小时窗口内只看事件重要性和持续价值。
   - 进展紧迫性：是否处在快速变化窗口，过了就容易失去价值。
   - 持续追踪价值：是否值得后续继续关注，而不是一次性消息。
-  - 过期惩罚：如果只是旧闻翻炒、重复报道，必须明显降分。
+  - 过期惩罚：超过24小时、只是旧闻翻炒或重复报道，必须明显降分。
 - accessibilityScore：0-100，可读性，占总分20%。判断普通读者能不能快速看懂；分数越高代表越容易读懂，重点考虑语言清晰度、专业门槛、背景完整度和理解成本。
   - 语言清晰度：表达是否直接，结构是否清楚。
   - 专业门槛：术语、公式、论文味是否太重。
@@ -287,7 +285,7 @@ qualityScore = importanceScore * 0.40 + timelinessScore * 0.40 + accessibilitySc
 文章：
 标题：${article.title}
 来源：${article.sourceName}
-发布时间：${article.publishedAt?.toISOString() ?? "未知"}
+发布时间：北京时间 ${publishedAtBeijing}；UTC ${article.publishedAt?.toISOString() ?? "未知"}
 链接：${article.url}
 正文：
 ${body}
@@ -464,6 +462,17 @@ function readAssessmentMaxChars() {
 function readAssessmentMaxAttempts() {
   const parsed = Number(process.env.ARTICLE_ASSESSMENT_MAX_ATTEMPTS);
   return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 5) : 2;
+}
+
+function formatBeijingDateTime(value: Date) {
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(value);
 }
 
 function stripHtml(value: string) {
