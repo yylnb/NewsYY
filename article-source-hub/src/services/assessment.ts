@@ -7,7 +7,6 @@ const THEME_KEYS = [
   "ai",
   "politics",
   "world",
-  "football",
   "finance",
   "business",
   "health",
@@ -48,9 +47,11 @@ export type AssessmentResult = {
 
 export async function assessPendingArticles(): Promise<AssessmentResult> {
   const prisma = getPrismaClient();
-  const limit = readAssessmentLimit();
+  const batchSize = readAssessmentBatchSize();
+  const maxPerRun = readAssessmentMaxPerRun(batchSize);
   const model = process.env.ARTICLE_ASSESSMENT_MODEL?.trim() || "deepseek-v4-flash";
   if (!process.env.DEEPSEEK_API_KEY?.trim()) {
+    console.warn("[article-assessment] skipped because DEEPSEEK_API_KEY is not configured");
     return {
       checkedCount: 0,
       assessedCount: 0,
@@ -58,12 +59,104 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
       skippedCount: 0,
     };
   }
-  const articles = await prisma.article.findMany({
+  const result: AssessmentResult = {
+    checkedCount: 0,
+    assessedCount: 0,
+    failedCount: 0,
+    skippedCount: 0,
+  };
+
+  console.log("[article-assessment] start", { batchSize, maxPerRun, model });
+
+  while (result.checkedCount < maxPerRun) {
+    const articles = await loadPendingAssessmentArticles(Math.min(batchSize, maxPerRun - result.checkedCount));
+
+    if (articles.length === 0) {
+      break;
+    }
+
+    for (const article of articles) {
+      result.checkedCount += 1;
+
+      if (!article.contentText?.trim() && !article.summary?.trim()) {
+        await prisma.article.update({
+          where: { id: article.id },
+          data: {
+            assessmentStatus: "missing_content",
+            assessmentError: "Article summary or body is required for assessment.",
+          },
+        });
+        result.skippedCount += 1;
+        continue;
+      }
+
+      try {
+        console.log("[article-assessment] assessing", {
+          checked: result.checkedCount,
+          sourceName: article.sourceName,
+          title: article.title.slice(0, 80),
+        });
+        const assessment = await requestAssessmentWithRetry(article, model);
+        const qualityScore = calculateQualityScore(assessment);
+
+        await prisma.article.update({
+          where: { id: article.id },
+          data: {
+            aiSummary: assessment.aiSummary,
+            primaryThemeKey: assessment.primaryThemeKey,
+            scoreImportance: assessment.importanceScore,
+            scoreTimeliness: assessment.timelinessScore,
+            scoreAccessibility: assessment.accessibilityScore,
+            scoreCredibility: assessment.credibilityScore,
+            qualityScore,
+            assessmentModel: model,
+            assessedAt: new Date(),
+            assessmentStatus: "success",
+            assessmentError: null,
+          },
+        });
+        await replaceAiTags(article.id, assessment.tags);
+        result.assessedCount += 1;
+        console.log("[article-assessment] assessed", {
+          checked: result.checkedCount,
+          sourceName: article.sourceName,
+          title: article.title.slice(0, 80),
+          primaryThemeKey: assessment.primaryThemeKey,
+          qualityScore,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown assessment error";
+        await prisma.article.update({
+          where: { id: article.id },
+          data: {
+            assessmentStatus: "failed",
+            assessmentError: message,
+          },
+        });
+        result.failedCount += 1;
+        console.error("[article-assessment] failed", {
+          checked: result.checkedCount,
+          sourceName: article.sourceName,
+          title: article.title.slice(0, 80),
+          message,
+        });
+      }
+    }
+  }
+
+  console.log("[article-assessment] finished", result);
+  return result;
+}
+
+function loadPendingAssessmentArticles(limit: number) {
+  const prisma = getPrismaClient();
+
+  return prisma.article.findMany({
     where: {
       assessmentStatus: "pending",
-      contentText: { not: null },
+      OR: [{ contentText: { not: null } }, { summary: { not: null } }],
     },
-    orderBy: [{ collectedAt: "desc" }],
+    orderBy: [{ publishedAt: "desc" }, { collectedAt: "desc" }],
     take: limit,
     select: {
       id: true,
@@ -75,28 +168,25 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
       contentText: true,
     },
   });
-  const result: AssessmentResult = {
-    checkedCount: articles.length,
-    assessedCount: 0,
-    failedCount: 0,
-    skippedCount: 0,
-  };
+}
 
-  for (const article of articles) {
-    if (!article.contentText?.trim()) {
-      await prisma.article.update({
-        where: { id: article.id },
-        data: {
-          assessmentStatus: "missing_content",
-          assessmentError: "Article body is required for assessment.",
-        },
-      });
-      result.skippedCount += 1;
-      continue;
-    }
+async function requestAssessmentWithRetry(
+  article: {
+    title: string;
+    url: string;
+    sourceName: string;
+    publishedAt: Date | null;
+    summary: string | null;
+    contentText: string | null;
+  },
+  model: string,
+) {
+  const attempts = readAssessmentMaxAttempts();
+  let lastError: unknown;
 
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      const assessment = normalizeAssessment(
+      return normalizeAssessment(
         JSON.parse(
           await generateJsonWithDeepSeek({
             model,
@@ -104,39 +194,22 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
           }),
         ),
       );
-      const qualityScore = calculateQualityScore(assessment);
-
-      await prisma.article.update({
-        where: { id: article.id },
-        data: {
-          aiSummary: assessment.aiSummary,
-          primaryThemeKey: assessment.primaryThemeKey,
-          scoreImportance: assessment.importanceScore,
-          scoreTimeliness: assessment.timelinessScore,
-          scoreAccessibility: assessment.accessibilityScore,
-          scoreCredibility: assessment.credibilityScore,
-          qualityScore,
-          assessmentModel: model,
-          assessedAt: new Date(),
-          assessmentStatus: "success",
-          assessmentError: null,
-        },
-      });
-      await replaceAiTags(article.id, assessment.tags);
-      result.assessedCount += 1;
     } catch (error) {
-      await prisma.article.update({
-        where: { id: article.id },
-        data: {
-          assessmentStatus: "failed",
-          assessmentError: error instanceof Error ? error.message.slice(0, 1000) : "Unknown assessment error",
-        },
-      });
-      result.failedCount += 1;
+      lastError = error;
+
+      if (attempt < attempts) {
+        console.warn("[article-assessment] retrying assessment", {
+          attempt,
+          attempts,
+          sourceName: article.sourceName,
+          title: article.title.slice(0, 80),
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   }
 
-  return result;
+  throw lastError instanceof Error ? lastError : new Error("Unknown assessment error");
 }
 
 function buildAssessmentMessages(article: {
@@ -155,7 +228,7 @@ function buildAssessmentMessages(article: {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date());
-  const body = [article.summary, article.contentText].filter(Boolean).join("\n\n").slice(0, 6000);
+  const body = stripHtml([article.summary, article.contentText].filter(Boolean).join("\n\n")).slice(0, readAssessmentMaxChars());
 
   return [
     {
@@ -169,30 +242,24 @@ function buildAssessmentMessages(article: {
 可选主题 key：${THEME_KEYS.join(", ")}
 
 评分规则：
-- importanceScore：0-100，影响度，占总分30%。判断这篇文章会影响多少人、哪些行业、哪些决策；重点考虑受众广度、政策影响力、经济影响力、产业影响力和社会影响力。
+- importanceScore：0-100，重要性，占总分40%。判断这篇文章会影响多少人、哪些行业、哪些决策；重点考虑受众广度、政策影响力、经济影响力、产业影响力和社会影响力。
   - 受众广度：影响的是普通大众、行业人群，还是小圈层。
   - 政策影响力：是否可能影响监管、执法、公共议程或政策方向。
   - 经济影响力：是否影响市场、企业经营、就业、消费或资本流向。
   - 产业影响力：是否改变行业格局、技术路线、竞争关系或商业模式。
   - 社会影响力：是否涉及民生、公共安全、教育、医疗、环境等公共议题。
-- timelinessScore：0-100，时效性，占总分30%。结合当前北京时间和文章发布时间判断是不是“现在就该知道”；重点考虑发布时间新鲜度、进展紧迫性、持续追踪价值和过期惩罚。
+- timelinessScore：0-100，时效性，占总分40%。结合当前北京时间和文章发布时间判断是不是“现在就该知道”；重点考虑发布时间新鲜度、进展紧迫性、持续追踪价值和过期惩罚。
   - 发布时间新鲜度：是否在最近24小时内，或刚刚发生。
   - 进展紧迫性：是否处在快速变化窗口，过了就容易失去价值。
   - 持续追踪价值：是否值得后续继续关注，而不是一次性消息。
   - 过期惩罚：如果只是旧闻翻炒、重复报道，必须明显降分。
-- accessibilityScore：0-100，可读性，占总分15%。判断普通读者能不能快速看懂；重点考虑语言清晰度、专业门槛、背景完整度和理解成本。
+- accessibilityScore：0-100，可读性，占总分20%。判断普通读者能不能快速看懂；分数越高代表越容易读懂，重点考虑语言清晰度、专业门槛、背景完整度和理解成本。
   - 语言清晰度：表达是否直接，结构是否清楚。
   - 专业门槛：术语、公式、论文味是否太重。
   - 背景完整度：是否交代了事件背景、主体和结果。
   - 理解成本：普通读者是否能在较短时间内抓住重点。
-- credibilityScore：0-100，可信度，占总分25%。判断内容是否扎实、可核实，是否适合进入晨报；重点考虑来源可靠性、事实可核验性、信息完整度和传闻风险。
-  - 来源可靠性：是否来自官方、一手发布者、权威机构或可信媒体。
-  - 事实可核验性：是否有明确时间、地点、主体、数据或原始链接。
-  - 信息完整度：是否能支撑判断，而不是只有碎片化描述。
-  - 传闻风险：如果只是猜测、二手转述或单一来源爆料，必须明显降分。
-
-总分由系统按以下公式计算，你只需要输出四个单项分：
-qualityScore = importanceScore * 0.30 + timelinessScore * 0.30 + accessibilityScore * 0.15 + credibilityScore * 0.25
+总分由系统按以下公式计算，你只需要输出三个单项分：
+qualityScore = importanceScore * 0.40 + timelinessScore * 0.40 + accessibilityScore * 0.20
 
 文章：
 标题：${article.title}
@@ -209,8 +276,7 @@ ${body}
   "tags": ["2到8个中文或英文短标签，可自由生成"],
   "importanceScore": 0,
   "timelinessScore": 0,
-  "accessibilityScore": 0,
-  "credibilityScore": 0
+  "accessibilityScore": 0
 }`,
     },
   ];
@@ -239,7 +305,7 @@ function normalizeAssessment(value: unknown) {
     importanceScore: readScore(payload.importanceScore, "importanceScore"),
     timelinessScore: readScore(payload.timelinessScore, "timelinessScore"),
     accessibilityScore: readScore(payload.accessibilityScore, "accessibilityScore"),
-    credibilityScore: readScore(payload.credibilityScore, "credibilityScore"),
+    credibilityScore: payload.credibilityScore === undefined ? 0 : readScore(payload.credibilityScore, "credibilityScore"),
   };
 }
 
@@ -306,10 +372,9 @@ function calculateQualityScore(input: {
 }) {
   return Number(
     (
-      input.importanceScore * 0.3 +
-      input.timelinessScore * 0.3 +
-      input.accessibilityScore * 0.15 +
-      input.credibilityScore * 0.25
+      input.importanceScore * 0.4 +
+      input.timelinessScore * 0.4 +
+      input.accessibilityScore * 0.2
     ).toFixed(2),
   );
 }
@@ -323,9 +388,39 @@ function readScore(value: unknown, key: string) {
   return score;
 }
 
-function readAssessmentLimit() {
+function readAssessmentBatchSize() {
   const parsed = Number(process.env.ARTICLE_ASSESSMENT_BATCH_SIZE);
   return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 100) : 30;
+}
+
+function readAssessmentMaxPerRun(batchSize: number) {
+  const parsed = Number(process.env.ARTICLE_ASSESSMENT_MAX_PER_RUN);
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 300) : Math.max(batchSize, 120);
+}
+
+function readAssessmentMaxChars() {
+  const parsed = Number(process.env.ARTICLE_ASSESSMENT_MAX_CHARS);
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 6000) : 3000;
+}
+
+function readAssessmentMaxAttempts() {
+  const parsed = Number(process.env.ARTICLE_ASSESSMENT_MAX_ATTEMPTS);
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 5) : 2;
+}
+
+function stripHtml(value: string) {
+  return value
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

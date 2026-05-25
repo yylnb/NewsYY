@@ -29,6 +29,19 @@ export async function syncSourceConfig(input: unknown) {
   let websiteSourcesUpserted = 0;
 
   for (const source of wechatSources) {
+    const existing = await prisma.source.findUnique({
+      where: {
+        type_name: {
+          type: "wechat",
+          name: source.accountName,
+        },
+      },
+      select: {
+        configJson: true,
+      },
+    });
+    const configJson = buildWechatConfig(source, existing?.configJson);
+
     await prisma.source.upsert({
       where: {
         type_name: {
@@ -41,12 +54,12 @@ export async function syncSourceConfig(input: unknown) {
         type: "wechat",
         enabled: source.enabled,
         priority: source.priority,
-        configJson: buildWechatConfig(source),
+        configJson,
       },
       update: {
         enabled: source.enabled,
         priority: source.priority,
-        configJson: buildWechatConfig(source),
+        configJson,
       },
     });
     wechatSourcesUpserted += 1;
@@ -166,10 +179,13 @@ function extractLegacyArray(mappings: unknown, key: "wechatAccounts" | "directed
   return mappings.flatMap((mapping) => (isRecord(mapping) ? readStringArray(mapping[key], 20) : []));
 }
 
-function buildWechatConfig(source: WechatSourceInput): Prisma.InputJsonValue {
+function buildWechatConfig(source: WechatSourceInput, existingConfig?: unknown): Prisma.InputJsonValue {
+  const existingFakeid = isRecord(existingConfig) ? readString(existingConfig.fakeid) : "";
+  const fakeid = source.fakeid || existingFakeid;
+
   return {
     accountName: source.accountName,
-    ...(source.fakeid ? { fakeid: source.fakeid } : {}),
+    ...(fakeid ? { fakeid } : {}),
     fetchBody: true,
     maxPagesPerRun: source.maxPagesPerRun,
   };

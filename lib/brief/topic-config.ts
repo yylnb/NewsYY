@@ -76,25 +76,6 @@ export const BRIEF_TOPICS: BriefTopic[] = [
     ]),
   },
   {
-    key: "football",
-    title: "足球",
-    description: "联赛、欧冠、国家队和转会",
-    searchTerms: ["五大联赛", "欧冠", "国家队", "转会", "足球新闻", "比赛结果", "赛程"],
-    keywordGroups: createTopicKeywordGroups("football", [
-      { title: "欧洲赛事", keywords: ["欧冠", "欧联", "欧协联", "世俱杯", "欧洲杯", "欧预赛"] },
-      { title: "西甲", keywords: ["巴萨", "皇马", "马竞", "毕尔巴鄂竞技", "皇家社会", "塞维利亚"] },
-      { title: "英超", keywords: ["曼城", "利物浦", "阿森纳", "曼联", "切尔西", "热刺"] },
-      { title: "德甲", keywords: ["拜仁", "多特蒙德", "勒沃库森", "莱比锡", "斯图加特", "法兰克福"] },
-      { title: "意甲", keywords: ["国际米兰", "AC 米兰", "尤文图斯", "那不勒斯", "罗马", "拉齐奥"] },
-      { title: "中超与国家队", keywords: ["中超", "国足", "上海海港", "上海申花", "山东泰山", "北京国安"] },
-      { title: "国家队", keywords: ["巴西", "阿根廷", "法国", "英格兰", "德国", "西班牙"] },
-      { title: "转会与球员", keywords: ["转会", "梅西", "C罗", "姆巴佩", "哈兰德", "亚马尔"] },
-      { title: "赛程与数据", keywords: ["赛程", "积分榜", "伤病", "首发", "VAR", "射手榜", "助攻榜", "战术"] },
-      { title: "亚洲足球", keywords: ["亚冠", "日本队", "韩国队", "J 联赛", "K 联赛", "沙特联"] },
-    ]),
-    suggestedSources: ["uefa.com", "fifa.com", "espn.com", "bbc.com/sport/football"],
-  },
-  {
     key: "finance",
     title: "财经",
     description: "市场、公司、宏观变量和资产价格",
@@ -171,16 +152,20 @@ export const BRIEF_TOPICS: BriefTopic[] = [
   {
     key: "sports",
     title: "体育",
-    description: "篮球、网球、赛车和综合赛事",
-    searchTerms: ["体育新闻", "NBA", "网球", "F1", "综合赛事", "比赛结果"],
+    description: "足球、篮球、网球、赛车和综合赛事",
+    searchTerms: ["体育新闻", "足球新闻", "NBA", "网球", "F1", "综合赛事", "比赛结果", "赛程"],
     keywordGroups: createTopicKeywordGroups("sports", [
+      { title: "足球赛事", keywords: ["欧冠", "欧联", "世俱杯", "欧洲杯", "五大联赛", "中超", "亚冠"] },
+      { title: "足球俱乐部", keywords: ["巴萨", "皇马", "马竞", "曼城", "利物浦", "阿森纳", "曼联", "拜仁"] },
+      { title: "足球球员与转会", keywords: ["转会", "梅西", "C罗", "姆巴佩", "哈兰德", "亚马尔", "伤病"] },
       { title: "篮球", keywords: ["NBA", "CBA", "季后赛", "湖人", "勇士", "中国男篮"] },
       { title: "网球", keywords: ["网球", "大满贯", "郑钦文", "德约科维奇", "阿尔卡拉斯", "辛纳"] },
       { title: "赛车", keywords: ["F1", "法拉利", "红牛", "梅赛德斯", "迈凯伦", "分站赛"] },
       { title: "综合", keywords: ["奥运", "电竞", "斯诺克", "羽毛球", "乒乓球", "田径"] },
-      { title: "足球以外赛事", keywords: ["排球", "游泳", "体操", "格斗", "马拉松", "冰雪运动"] },
+      { title: "其他赛事", keywords: ["排球", "游泳", "体操", "格斗", "马拉松", "冰雪运动"] },
       { title: "赛事运营", keywords: ["转播权", "赞助", "票务", "商业价值", "伤病报告", "禁赛"] },
     ]),
+    suggestedSources: ["uefa.com", "fifa.com", "espn.com", "bbc.com/sport/football", "nba.com/news", "formula1.com/en/latest"],
   },
   {
     key: "culture",
@@ -346,7 +331,8 @@ export const BRIEF_TOPICS: BriefTopic[] = [
   },
 ];
 
-export const DEFAULT_TOPIC_KEYS = ["tech", "world", "football"];
+export const DEFAULT_TOPIC_KEYS = ["tech", "world", "sports"];
+const TOPIC_KEY_ALIASES = new Map([["football", "sports"]]);
 
 export function getTopicByKey(key: string) {
   return BRIEF_TOPICS.find((topic) => topic.key === key);
@@ -367,15 +353,15 @@ export function decodeTopicPreset(topicPreset: string | undefined) {
   }
 
   if (topicPreset === "tech_focus") {
-    return ["tech", "world", "football"];
+    return ["tech", "world", "sports"];
   }
 
   if (topicPreset === "world_focus") {
-    return ["world", "tech", "football"];
+    return ["world", "tech", "sports"];
   }
 
   if (topicPreset === "football_focus") {
-    return ["football", "tech", "world"];
+    return ["sports", "tech", "world"];
   }
 
   if (!topicPreset.startsWith("topics:")) {
@@ -389,6 +375,7 @@ export function normalizeTopicKeys(topicKeys: string[]) {
   const allowedKeys = new Set(BRIEF_TOPICS.map((topic) => topic.key));
   const uniqueKeys = topicKeys
     .map((key) => key.trim())
+    .map((key) => TOPIC_KEY_ALIASES.get(key) ?? key)
     .filter((key) => allowedKeys.has(key));
 
   const deduped = Array.from(new Set(uniqueKeys)).slice(0, MAX_SELECTED_TOPICS);

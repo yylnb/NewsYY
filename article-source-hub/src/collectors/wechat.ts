@@ -1,4 +1,5 @@
 import { getEnv } from "../config/env.ts";
+import { getPrismaClient } from "../db/prisma.ts";
 import type { RawArticleCandidate, WechatSourceConfig } from "../types.ts";
 
 type WechatSource = {
@@ -19,7 +20,7 @@ const WECHAT_ARTICLE_PAGE_SIZE = 10;
 export async function collectWechatSource(source: WechatSource): Promise<RawArticleCandidate[]> {
   const env = getEnv();
   const config = (source.configJson ?? {}) as Partial<WechatSourceConfig>;
-  const fakeid = config.fakeid?.trim() || (await resolveFakeid(source, config));
+  const fakeid = await readOrResolveFakeid(source, config);
   const pageCount = Math.max(1, Math.min(config.maxPagesPerRun ?? 1, 5));
   const candidates: RawArticleCandidate[] = [];
 
@@ -35,11 +36,15 @@ export async function collectWechatSource(source: WechatSource): Promise<RawArti
     );
     const articles = extractWechatArticles(payload);
 
-    candidates.push(
-      ...articles
-        .map((item) => normalizeWechatArticle(source, item))
-        .filter((item): item is RawArticleCandidate => Boolean(item)),
-    );
+    for (const item of articles) {
+      const candidate = normalizeWechatArticle(source, item);
+
+      if (!candidate) {
+        continue;
+      }
+
+      candidates.push(await enrichWechatArticleContent(candidate, env));
+    }
 
     if (articles.length < WECHAT_ARTICLE_PAGE_SIZE) {
       break;
@@ -47,6 +52,84 @@ export async function collectWechatSource(source: WechatSource): Promise<RawArti
   }
 
   return candidates;
+}
+
+async function readOrResolveFakeid(source: WechatSource, config: Partial<WechatSourceConfig>) {
+  const configuredFakeid = config.fakeid?.trim();
+
+  if (configuredFakeid) {
+    return configuredFakeid;
+  }
+
+  const fakeid = await resolveFakeid(source, config);
+  await persistResolvedFakeid(source, fakeid);
+  return fakeid;
+}
+
+async function persistResolvedFakeid(source: WechatSource, fakeid: string) {
+  const config = isRecord(source.configJson) ? source.configJson : {};
+
+  await getPrismaClient()
+    .source.update({
+      where: { id: source.id },
+      data: {
+        configJson: {
+          ...config,
+          fakeid,
+        },
+      },
+    })
+    .catch((error) => {
+      console.warn("[article-source-hub] failed to persist resolved WeChat fakeid", {
+        sourceName: source.name,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
+}
+
+async function enrichWechatArticleContent(
+  candidate: RawArticleCandidate,
+  env: ReturnType<typeof getEnv>,
+): Promise<RawArticleCandidate> {
+  if (candidate.rawContent?.trim() || process.env.WECHAT_DOWNLOAD_CONTENT === "false") {
+    return candidate;
+  }
+
+  const downloadedContent = await downloadWechatArticleText(candidate.url, env).catch((error) => {
+    console.warn("[article-source-hub] WeChat article body download failed", {
+      title: candidate.title,
+      url: candidate.url,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return undefined;
+  });
+
+  return downloadedContent
+    ? {
+        ...candidate,
+        rawContent: downloadedContent,
+      }
+    : candidate;
+}
+
+async function downloadWechatArticleText(articleUrl: string, env: ReturnType<typeof getEnv>) {
+  const url = new URL("/api/public/v1/download", env.wechatExporterBaseUrl);
+  url.searchParams.set("url", articleUrl);
+  url.searchParams.set("format", "text");
+
+  const response = await fetch(url, {
+    headers: {
+      Accept: "text/plain, application/json, text/html",
+      ...(env.wechatExporterAuthKey ? { "X-Auth-Key": env.wechatExporterAuthKey } : {}),
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`wechat-article-exporter download failed: HTTP ${response.status}`);
+  }
+
+  const text = await response.text();
+  return text.trim() || undefined;
 }
 
 async function resolveFakeid(source: WechatSource, config: Partial<WechatSourceConfig>) {

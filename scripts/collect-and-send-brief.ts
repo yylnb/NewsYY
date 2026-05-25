@@ -5,6 +5,7 @@ type ArticleHubCollectionResponse = {
   ok?: boolean;
   error?: string;
   runs?: unknown[];
+  assessment?: unknown;
   tagging?: unknown;
 };
 
@@ -54,6 +55,7 @@ async function runArticleSourceHubCollection() {
   return {
     ok: true,
     runs: payload?.runs ?? [],
+    assessment: payload?.assessment ?? null,
     tagging: payload?.tagging ?? null,
   };
 }

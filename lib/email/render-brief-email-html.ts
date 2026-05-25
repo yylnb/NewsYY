@@ -89,7 +89,7 @@ function getSectionColor(key: DailyBrief["sections"][number]["key"]) {
     return "#17634a";
   }
 
-  if (key === "football") {
+  if (key === "sports" || key === "football") {
     return "#b42335";
   }
 

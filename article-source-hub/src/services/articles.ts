@@ -70,7 +70,7 @@ export async function upsertArticleCandidates(candidates: RawArticleCandidate[])
             summary: article.summary,
             contentText: article.contentText,
             assessmentStatus: article.assessmentStatus,
-            assessmentError: article.assessmentStatus === "missing_content" ? "Article body is required for assessment." : null,
+            assessmentError: article.assessmentStatus === "missing_content" ? "Article summary or body is required for assessment." : null,
             ...(rawPayloadJson === undefined ? {} : { rawPayloadJson }),
           },
         });
@@ -209,20 +209,23 @@ export async function listCandidateArticles(input: {
   const prisma = getPrismaClient();
   const sinceDate = parseSince(input.since) ?? new Date(Date.now() - 24 * 60 * 60 * 1000);
   const limit = clampLimit(input.limit);
+  const themeKeys = getThemeKeyAliases(input.themeKey);
   const articles = await prisma.article.findMany({
     where: {
-      primaryThemeKey: input.themeKey,
+      primaryThemeKey: { in: themeKeys },
       assessmentStatus: "success",
       qualityScore: { not: null },
       scoreImportance: { not: null },
       scoreTimeliness: { not: null },
       scoreAccessibility: { not: null },
       scoreCredibility: { not: null },
-      contentText: { not: null },
       OR: [
         { publishedAt: { gte: sinceDate } },
         { publishedAt: null, collectedAt: { gte: sinceDate } },
       ],
+      NOT: {
+        AND: [{ contentText: null }, { summary: null }],
+      },
     },
     include: {
       tags: {
@@ -259,11 +262,15 @@ export async function listCandidateArticles(input: {
   }));
 }
 
+function getThemeKeyAliases(themeKey: string) {
+  return themeKey === "sports" ? ["sports", "football"] : [themeKey];
+}
+
 function getAssessmentResetData(nextStatus: "pending" | "missing_content", currentStatus: string) {
   if (nextStatus === "missing_content") {
     return {
       assessmentStatus: "missing_content",
-      assessmentError: "Article body is required for assessment.",
+      assessmentError: "Article summary or body is required for assessment.",
     };
   }
 

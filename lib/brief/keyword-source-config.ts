@@ -986,6 +986,8 @@ const KEYWORD_SOURCE_METADATA: Record<string, Record<string, TopicKeywordMetadat
   },
 };
 
+Object.assign(KEYWORD_SOURCE_METADATA.sports, KEYWORD_SOURCE_METADATA.football);
+
 export function createTopicKeywordGroups(topicKey: string, groups: TopicKeywordGroupInput[]) {
   return groups.map((group) => ({
     title: group.title,

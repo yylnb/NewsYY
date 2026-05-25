@@ -1,13 +1,6 @@
 {
   "wechatSources": [
     {
-      "id": "machine-heart",
-      "accountName": "机器之心",
-      "enabled": true,
-      "priority": 90,
-      "maxPagesPerRun": 1
-    },
-    {
       "id": "qbitai",
       "accountName": "量子位",
       "enabled": true,
@@ -15,24 +8,17 @@
       "maxPagesPerRun": 1
     },
     {
-      "id": "jazzyear",
-      "accountName": "甲子光年",
-      "enabled": true,
-      "priority": 85,
-      "maxPagesPerRun": 1
-    },
-    {
       "id": "yicai",
       "accountName": "第一财经",
       "enabled": true,
-      "priority": 85,
+      "priority": 60,
       "maxPagesPerRun": 1
     },
     {
       "id": "caixin",
       "accountName": "财新",
       "enabled": true,
-      "priority": 85,
+      "priority": 60,
       "maxPagesPerRun": 1
     },
     {
@@ -53,38 +39,130 @@
       "id": "football-news",
       "accountName": "足球报",
       "enabled": true,
-      "priority": 80,
+      "priority": 90,
       "maxPagesPerRun": 1
     },
     {
       "id": "cctv-news",
       "accountName": "央视新闻",
       "enabled": true,
-      "priority": 85,
-      "maxPagesPerRun": 1
-    },
-    {
-      "id": "xinhua",
-      "accountName": "新华社",
-      "enabled": true,
-      "priority": 85,
+      "priority": 50,
       "maxPagesPerRun": 1
     },
     {
       "id": "global-times",
       "accountName": "环球时报",
       "enabled": true,
-      "priority": 75,
+      "priority": 50,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624651359",
+      "accountName": "XR Vision",
+      "enabled": true,
+      "priority": 85,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624770990",
+      "accountName": "半导体行业观察",
+      "enabled": true,
+      "priority": 90,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624772663",
+      "accountName": "CSOE计算成像CITA",
+      "enabled": true,
+      "priority": 60,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624772799",
+      "accountName": "计算机视觉life",
+      "enabled": true,
+      "priority": 60,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624848191",
+      "accountName": "21世纪经济报道",
+      "enabled": true,
+      "priority": 80,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624850366",
+      "accountName": "新智元",
+      "enabled": true,
+      "priority": 70,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624850590",
+      "accountName": "巴塞罗那足球俱乐部",
+      "enabled": true,
+      "priority": 90,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624988156",
+      "accountName": "CSDN",
+      "enabled": true,
+      "priority": 30,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624988301",
+      "accountName": "参考消息",
+      "enabled": true,
+      "priority": 70,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779624988461",
+      "accountName": "美国驻华大使馆",
+      "enabled": true,
+      "priority": 40,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779627231419",
+      "accountName": "云头条",
+      "enabled": true,
+      "priority": 60,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779627340235",
+      "accountName": "天下足球",
+      "enabled": true,
+      "priority": 80,
       "maxPagesPerRun": 1
     }
   ],
   "websiteSources": [
     {
       "id": "openai-news",
-      "name": "OpenAI News",
-      "feedUrl": "https://openai.com/news/rss.xml",
+      "name": "36氪",
+      "feedUrl": "https://36kr.com/feed",
       "enabled": true,
-      "priority": 100
+      "priority": 70
+    },
+    {
+      "id": "website-1779628121708",
+      "name": "Cloudflare",
+      "feedUrl": "https://blog.cloudflare.com/zh-cn/rss",
+      "enabled": true,
+      "priority": 70
+    },
+    {
+      "id": "website-1779628153187",
+      "name": "AI Business",
+      "feedUrl": "https://aibusiness.com/rss.xml",
+      "enabled": true,
+      "priority": 70
     }
-  ]
+  ],
+  "updatedAt": "2026-05-24T13:09:55.196Z"
 }

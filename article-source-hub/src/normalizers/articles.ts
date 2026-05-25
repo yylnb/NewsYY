@@ -23,7 +23,9 @@ export function normalizeArticle(candidate: RawArticleCandidate): NormalizedArti
 
   const canonicalUrl = normalizeCanonicalUrl(url);
 
+  const summary = normalizeText(candidate.rawSummary);
   const contentText = normalizeText(candidate.rawContent);
+  const assessmentText = contentText || summary;
 
   return {
     sourceId: candidate.sourceId,
@@ -35,10 +37,10 @@ export function normalizeArticle(candidate: RawArticleCandidate): NormalizedArti
     dedupeKey: createDedupeKey(canonicalUrl ?? url, title, candidate.publishedAt),
     publishedAt: parsePublishedAt(candidate.publishedAt),
     author: normalizeText(candidate.author),
-    summary: normalizeText(candidate.rawSummary),
+    summary,
     contentText,
     rawPayload: candidate.rawPayload,
-    assessmentStatus: contentText ? "pending" : "missing_content",
+    assessmentStatus: assessmentText ? "pending" : "missing_content",
   };
 }
 

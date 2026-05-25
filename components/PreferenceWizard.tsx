@@ -20,7 +20,7 @@ import {
 import { getTopicKeywordLabel } from "@/lib/brief/keyword-source-config";
 
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
-  topicPreset: encodeTopicPreset(["tech", "world", "football"]),
+  topicPreset: encodeTopicPreset(["tech", "world", "sports"]),
   includeKeywords: "",
   excludeKeywords: "",
   contentStyle: "brief",

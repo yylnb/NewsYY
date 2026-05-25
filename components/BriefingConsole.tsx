@@ -32,8 +32,8 @@ const STEP_DEFINITIONS = [
 
 const INITIAL_BRIEF: DailyBrief = {
   date: "示例预览",
-  title: "科技、全球与足球每日晨报",
-  openingSummary: "一封适合早上 3 分钟读完的邮件：先给你今日重点，再按科技、全球、足球拆成可快速扫读的条目。",
+  title: "科技、全球与体育每日晨报",
+  openingSummary: "一封适合早上 3 分钟读完的邮件：先给你今日重点，再按科技、全球、体育拆成可快速扫读的条目。",
   sections: [
     {
       key: "tech",
@@ -62,12 +62,12 @@ const INITIAL_BRIEF: DailyBrief = {
       ],
     },
     {
-      key: "football",
-      title: "足球",
+      key: "sports",
+      title: "体育",
       items: [
         {
-          title: "比赛结果、赛程与转会线索集中呈现",
-          summary: "足球栏目保留比分、赛程和关键转会信息，不把邮件变成长篇赛评。",
+          title: "足球、篮球、网球等赛程线索集中呈现",
+          summary: "体育栏目保留比分、赛程和关键转会信息，不把邮件变成长篇赛评。",
           whyItMatters: "保持晨报节奏轻，适合每天连续阅读。",
           sourceName: "示例来源",
           sourceUrl: "#",
@@ -79,7 +79,7 @@ const INITIAL_BRIEF: DailyBrief = {
 };
 
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
-  topicPreset: encodeTopicPreset(["tech", "world", "football"]),
+  topicPreset: encodeTopicPreset(["tech", "world", "sports"]),
   includeKeywords: "",
   excludeKeywords: "",
   contentStyle: "brief",
@@ -433,7 +433,7 @@ export function BriefingConsole({
               每天早上，邮箱里只出现<em>真正该看</em>的重点
             </h1>
             <p>
-              科技、全球要闻和足球动态会被整理成一封轻量晨报。先留下邮箱，之后再用偏好把内容调成你想看的样子。
+              科技、全球要闻和体育动态会被整理成一封轻量晨报。先留下邮箱，之后再用偏好把内容调成你想看的样子。
             </p>
             <div className="hero-actions">
               <a className="primary-button state-transition" href={user ? "#send" : "#signup"}>
