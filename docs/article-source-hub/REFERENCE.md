@@ -38,7 +38,9 @@ NewsYY-v2 仍负责用户体验、晨报生成和邮件发送。Article Source H
 ```text
 后台定时采集
   -> 入库去重
-  -> 打标签
+  -> 下载可用正文
+  -> DeepSeek 评分与主题识别
+  -> 规则/AI 标签
   -> 查询 API
   -> NewsYY-v2 生成晨报
 ```
@@ -62,6 +64,7 @@ article-source-hub/
 - RSS collector
 - WeChat collector
 - 规则标签器
+- DeepSeek 评分与 AI 标签
 - seed 脚本
 - 采集脚本
 - 查询 API
@@ -75,6 +78,7 @@ POST /api/seed
 POST /api/collect/run
 GET /api/articles/search?keyword=OpenAI&since=24h&limit=20
 GET /api/articles/by-tag?tag=OpenAI&since=24h&limit=20
+GET /api/articles/by-theme?themeKey=ai&since=24h&limit=20
 ```
 
 当 `ARTICLE_HUB_API_KEY` 存在时，`/api/*` 接口需要：
@@ -127,7 +131,7 @@ WECHAT_EXPORTER_AUTH_KEY=your-wechat-exporter-key
 核心模型：
 
 - `Source`：来源配置，包含类型、优先级、主页、配置 JSON 和最近采集状态。
-- `Article`：规范化文章，包含标题、URL、canonical URL、去重键、来源、发布时间、摘要、正文和原始 payload。
+- `Article`：规范化文章，包含标题、URL、canonical URL、去重键、来源、发布时间、摘要、正文、原始 payload、AI 评分和主细主题。
 - `Tag`：标签字典，包含名称、slug、类型和别名。
 - `ArticleTag`：文章与标签关联，记录 method、confidence 和 reason。
 - `CollectionRun`：每次采集任务状态，记录 fetched、inserted、updated、skipped、failed 等统计。
@@ -186,7 +190,7 @@ PostgreSQL                127.0.0.1:5432
 04:30 检查外部凭证
 05:00 采集 RSS
 05:10 采集微信公众号
-05:40 规则打标
+05:40 DeepSeek 评分与规则/AI 标签
 06:00 NewsYY-v2 生成日报
 ```
 
@@ -196,7 +200,7 @@ PostgreSQL                127.0.0.1:5432
 npm run send:with-collect
 ```
 
-这个脚本会先请求 `ARTICLE_SOURCE_HUB_BASE_URL/api/collect/run`，等待 Hub 完成采集、去重和规则打标，再执行现有 `send:scheduled` 流程。它要求 Article Source Hub 服务已经在 `3200` 或配置的地址运行。
+这个脚本会先请求 `ARTICLE_SOURCE_HUB_BASE_URL/api/collect/run`，等待 Hub 完成采集、去重、评分和打标，再执行现有 `send:scheduled` 流程。它要求 Article Source Hub 服务已经在 `3200` 或配置的地址运行。
 
 来源运营配置可以在 NewsYY-v2 的 `config/source-config.json` 维护，也可以在 `/admin` 页面编辑。保存时主后端会请求 Article Source Hub 的 `/api/source-config`，把公众号账号同步为 WeChat Source，把关键词同步为规则标签；定向网址只在 NewsYY-v2 搜索阶段使用，不写入 Hub。
 
@@ -221,10 +225,10 @@ ARTICLE_SOURCE_HUB_MIN_RESULTS=3
 生成流程：
 
 ```text
-用户关键词
-  -> 请求 Article Source Hub /api/articles/search
-  -> 如果文章足够，直接交给晨报生成
-  -> 如果不足，再调用智谱搜索补充
+用户细主题
+  -> 请求 Article Source Hub /api/articles/by-theme
+  -> 如果最近 24 小时内素材足够，直接交给晨报生成
+  -> 如果某个主题素材不足，再调用智谱搜索补充
   -> 统一去重和排序
   -> DeepSeek 生成晨报
 ```
@@ -232,8 +236,10 @@ ARTICLE_SOURCE_HUB_MIN_RESULTS=3
 当前主应用支持：
 
 - `SEARCH_PROVIDER=article-source-hub`：只使用已入库文章，适合验证公众号/RSS 入库质量。
-- `SEARCH_PROVIDER=hybrid`：优先使用已入库文章；单次关键词查询低于 `ARTICLE_SOURCE_HUB_MIN_RESULTS` 时，如果配置了 `ZHIPU_API_KEY`，自动用智谱补充。
+- `SEARCH_PROVIDER=hybrid`：优先使用已入库文章；某个细主题最近 24 小时内素材不足时，如果配置了 `ZHIPU_API_KEY`，自动用智谱补充。
 - `ARTICLE_SOURCE_HUB_API_KEY` 会作为 `X-Article-Hub-Key` 发送给 Article Source Hub；如果 Hub 未配置 API key，可以留空。
+
+主应用当前按 `themeKey` 请求素材。用户选择 `football` 时只查足球，用户选择 `basketball` 时不混入足球；`general_sports` 只用于无法归入具体体育项目的综合体育内容。
 
 用户界面不需要展示“智谱 / 公众号 / RSS”这种技术差异，只展示文章来源名和链接。
 

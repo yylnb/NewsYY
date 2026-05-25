@@ -223,8 +223,8 @@ lib/vendors/
 - `lib/brief/send-daily-brief.ts`：主流程入口。
 - `sendDailyBrief()`：执行完整链路。
 - `validateSendBriefInput()`：校验收件邮箱。
-- `buildSearchQueries()`：生成固定主题搜索词。
-- `searchDailyBriefSources()`：调用智谱搜索并整理结果。
+- `selectDailyBriefSources()`：按用户细主题选择 Article Source Hub 素材，必要时回退智谱搜索。
+- `fetchArticleCandidatesFromHub()`：调用 Article Source Hub 并整理候选文章。
 - `generateDailyBrief()`：调用 DeepSeek 生成结构化晨报。
 - `validateDailyBrief()`：校验晨报 JSON 结构。
 - `renderBriefEmailHtml()`：生成邮件 HTML。
@@ -317,8 +317,8 @@ type DailyBrief = {
 
 ```ts
 type DailyBriefSection = {
-  key: "tech" | "world" | "football";
-  title: "科技" | "全球" | "足球";
+  key: string;
+  title: string;
   items: DailyBriefItem[];
 };
 ```
@@ -346,6 +346,41 @@ type DailyBriefItem = {
 | `send` | `sending` | 正在发送 |
 | 完成 | `sent` | 发送成功 |
 | 失败 | `failed` | 发送失败 |
+
+## 当前偏好接口
+
+偏好接口已经从第一版固定主题演进为登录用户配置接口。
+
+```text
+GET /api/preferences
+POST /api/preferences
+POST /api/preferences/suggestions
+```
+
+核心偏好结构：
+
+```ts
+type UserBriefPreferences = {
+  topicPreset: string;
+  includeKeywords: string;
+  selectedKeywordsByTopic: Record<string, string[]>;
+  customKeywordsByTopic: Record<string, string[]>;
+  excludeKeywords: string;
+  contentStyle: "brief" | "standard" | "deep";
+  promptAssistEnabled: boolean;
+  preferenceSummary: string;
+  preferredSources: string;
+};
+```
+
+保存规则：
+
+- `topicPreset` 使用 `topics:<themeKey,themeKey>` 保存细主题组合。
+- `selectedKeywordsByTopic` 保存网站预设关键词芯片。
+- `customKeywordsByTopic` 保存用户手写关键词行。
+- 后端会过滤非法主题 key，并把关键词 canonical 化。
+- `includeKeywords` 由后端从两个 JSON map 扁平去重重算，只作为兼容字段。
+- 老用户如果还没有 JSON map，晨报筛选会临时回退旧 `includeKeywords`。
 
 ## 错误码
 

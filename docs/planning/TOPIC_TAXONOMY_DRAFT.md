@@ -1,6 +1,13 @@
 # 主题体系草案
 
-这份文件是方案一的主题与关键词草案，暂不等同于运行时代码配置。
+这份文件最初是方案一的主题与关键词草案。当前方案一已经落地，运行时代码配置以根目录 `config/topic-taxonomy.json` 为准；本文保留为人工审阅和后续扩展主题时的参考。
+
+## 当前落地状态
+
+- 主项目通过 `lib/brief/topic-taxonomy.ts` 读取 `config/topic-taxonomy.json`。
+- Article Source Hub 通过 `article-source-hub/src/config/topic-taxonomy.ts` 读取同一份主题配置。
+- 大类只用于 UI 分组；文章评分、文章查询、晨报筛选都使用细主题 key。
+- 用户偏好按细主题保存预设关键词和自定义关键词，不再依赖全局扁平关键词判断主题归属。
 
 ## 设计规则
 
@@ -1132,4 +1139,3 @@
 - 环保设备
 - 绿色制造
 - 可持续发展
-

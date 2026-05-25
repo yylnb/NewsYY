@@ -27,6 +27,8 @@
 
 - `topicPreset`
 - `includeKeywords`
+- `selectedKeywordsByTopic`
+- `customKeywordsByTopic`
 - `excludeKeywords`
 - `contentStyle`
 
@@ -36,24 +38,37 @@
    - 可以影响“选哪一套基础 query 模板”
    - 当前复用为多主题选择字段，格式为 `topics:<key,key>`
    - 主题决定本次检索和写作需要输出哪些栏目，上限由前端控制为 5 个
-   - 主题选项来自 `lib/brief/topic-config.ts` 的集中配置，不应该散落在组件里
+   - 主题选项来自 `config/topic-taxonomy.json` 的集中配置，不应该散落在组件里
 
 2. `includeKeywords`
+   - 当前是派生兼容字段，由 `selectedKeywordsByTopic` + `customKeywordsByTopic` 扁平去重得到
+   - 不作为用户手写关键词的唯一真实来源
    - 不直接拼进智谱 query
    - 用于本地候选结果排序
    - 用于 DeepSeek 写作 prompt 里的优先级说明
-   - 由偏好问卷的分层关键词选择生成，上限为 80 个关键词
 
-3. `excludeKeywords`
+3. `selectedKeywordsByTopic`
+   - 保存用户点击的网站预设关键词
+   - 结构为 `{ [themeKey]: string[] }`
+   - 只在对应主题栏目里参与偏好加分
+   - 保存时做 canonical 化，避免 `openai` / `Open AI` / `OpenAI` 这类写法差异导致命中失败
+
+4. `customKeywordsByTopic`
+   - 保存用户手写的自定义关键词
+   - 结构为 `{ [themeKey]: string[] }`
+   - 只在对应主题栏目里参与偏好加分
+   - 不和网站预设关键词混在同一个输入区展示
+
+5. `excludeKeywords`
    - 不直接拼进智谱 query
    - 用于本地候选结果过滤
    - 用于 DeepSeek 写作 prompt 里的排除提醒
 
-4. `contentStyle`
+6. `contentStyle`
    - 只影响 DeepSeek 写作 prompt
    - 不影响搜索 query 的基本安全形态
 
-5. `preferredSources`
+7. `preferredSources`
    - 保存为按主题分组的 JSON map，例如 `{"football":["uefa.com"],"tech":["openai.com"]}`
    - 只能在对应主题的定向搜索里使用，不能作为全局来源拼到所有主题
    - 搜索时只抽取域名生成 `site:<domain>`，RSS/路径仅作为用户来源记录保留
@@ -140,7 +155,7 @@ DeepSeek 写作 prompt 才是偏好表达的主要位置。
 
 - 写作阶段：
   - 显式告诉模型本次选择的主题栏目
-  - 显式告诉模型关注关键词和排除关键词
+  - 显式告诉模型当前栏目对应的关注关键词和全局排除关键词
   - 显式告诉模型内容风格
   - AI 偏好摘要只用于写作阶段的排序/表述参考，不进入外部搜索 query
   - 保持稳定 JSON schema，允许 sections 按用户主题变化
@@ -156,19 +171,20 @@ DeepSeek 写作 prompt 才是偏好表达的主要位置。
 - `keywords`
   - 每个板块下面的具体选择，例如西甲下的巴萨、皇马、马竞
 
-这个配置同时承担两个职责：
+运行时主题配置在根目录 `config/topic-taxonomy.json`，主项目和 `article-source-hub` 都从这里读取。这个配置同时承担两个职责：
 
 - 驱动前端 `/preferences` 问卷，让用户以选择题方式逐页完成偏好设置。
 - 为每个主题保留中性的 `searchTerms`，用于构造外部搜索 query。
 
 必须保持的边界：
 
-- `keywordGroups.keywords` 可以进入 `includeKeywords`。
-- `includeKeywords` 只能影响本地排序和写作 prompt，不能直接拼入智谱搜索 query。
-- 自定义关键词也是 `includeKeywords` 的补充，遵守同样边界。
+- `keywordGroups.keywords` 可以进入 `selectedKeywordsByTopic`。
+- 自定义关键词进入 `customKeywordsByTopic`。
+- `includeKeywords` 只是派生兼容字段，不能作为主题归属的唯一依据。
+- 预设关键词和自定义关键词只能影响对应主题的本地排序和写作 prompt，不能直接拼入智谱搜索 query。
 - 每个主题页可以填写“常看的来源”，这些来源只归属于当前主题。
 - 最终保存的来源仍写在 `preferredSources` 字段中，但字段内容是按主题分组的 JSON 字符串。
-- 增加新主题或新关键词时，优先改 `lib/brief/topic-config.ts`，不要在组件里硬编码第二份选项。
+- 增加新主题或新关键词时，优先改 `config/topic-taxonomy.json`，不要在组件里硬编码第二份选项。
 
 ## 八、以后再改时的检查清单
 
@@ -181,3 +197,4 @@ DeepSeek 写作 prompt 才是偏好表达的主要位置。
 5. 内容风格变化是否影响了 JSON schema 稳定性？
 6. 新增偏好选项是否只维护在集中关键词记录里？
 7. 用户来源是否仍然按主题隔离，没有被当成全局来源使用？
+8. 预设关键词和自定义关键词是否仍然按主题保存，没有退回扁平 `includeKeywords` 作为真实来源？

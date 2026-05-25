@@ -18,10 +18,10 @@ NewsYY-v2 负责最终用户体验：
 ## 当前能力
 
 - 手动发送：在首页触发今日晨报发送。
-- AI 生成：基于搜索结果生成稳定 JSON，再渲染为邮件内容。
+- AI 生成：优先基于 Article Source Hub 入库素材生成稳定 JSON，再渲染为邮件内容。
 - 邮件投递：通过 Resend 发送 HTML 邮件。
 - 用户系统：邮箱验证码登录、密码登录、会话 token、订阅启停和退订链接。
-- 偏好设置：主题、关键词、排除词、内容风格、常看来源。
+- 偏好设置：细主题、按主题拆分的预设关键词/自定义关键词、排除词、内容风格、常看来源。
 - 定时发送：`npm run send:scheduled` 支持每日自动发送、失败重试和同日去重。
 - 历史记录：查看最近发送、失败阶段、错误码、邮件 ID 和晨报内容。
 - 管理后台：查看用户数、成功率、健康检查、失败日志和基于历史内容手动重发。
@@ -33,7 +33,7 @@ NewsYY-v2 负责最终用户体验：
 - 后端：Node.js 原生 HTTP server、TypeScript transform types
 - 数据库：PostgreSQL、Prisma 7
 - 邮件：Resend
-- 搜索：智谱搜索，后续可接 SearXNG 和 Article Source Hub
+- 搜索：Article Source Hub 优先，素材不足时回退智谱搜索；后续可接 SearXNG
 - 生成：DeepSeek
 - 样式：全局 CSS + design tokens
 
@@ -123,6 +123,7 @@ npm run send:with-collect
 
 - 修改 `prisma/schema.prisma` 后需要执行 `npm run db:generate`。
 - `npm run db:migrate` 会修改数据库结构，执行前确认 `DATABASE_URL`。
+- 当前主项目用户偏好依赖 `selectedKeywordsJson` / `customKeywordsJson` 两个 JSONB 字段；拉取新代码后需要在确认目标库后执行 `npm run db:migrate`。
 - 定时脚本依赖数据库记录去重；缺少 `DATABASE_URL` 时不应自动发送。
 - `npm run send:with-collect` 会先调用 Article Source Hub 的 `/api/collect/run` 完成入库和打标，再执行定时日报发送，适合“公众号入库 -> 资源整理 -> 发送日报”的自动化任务。
 - 来源运营配置在 `config/source-config.json`，也可以在 `/admin` 的“素材来源池”板块维护；公众号和 RSS/RSSHub 网站会同步为 Article Source Hub 的优先入库来源。
@@ -157,14 +158,17 @@ cron / 手动执行 npm run send:scheduled
 偏好生成：
 
 ```text
-用户主题和关键词
-  -> 选择中性搜索模板
+用户选择细主题
+  -> 按主题保存预设关键词和自定义关键词
+  -> Article Source Hub 按细主题取最近 24 小时素材
   -> 本地过滤排除词
-  -> 本地排序关注词
-  -> DeepSeek 写作 prompt 承载风格和偏好
+  -> 当前主题只使用当前主题关键词做偏好加分
+  -> DeepSeek 写作 prompt 承载风格和本栏目偏好
 ```
 
 这里的边界很重要：用户自由输入不直接拼进外部搜索 query，避免触发供应商风控。
+
+关键词保存有两个层次：`selectedKeywordsJson` 保存用户点击的网站预设关键词，`customKeywordsJson` 保存用户手写关键词。`includeKeywords` 保留为派生扁平文本，用于兼容旧展示、AI prompt 和旧逻辑。
 
 ## 主要 API
 
@@ -235,6 +239,7 @@ cron / 手动执行 npm run send:scheduled
 - [第 4 轮开发记录](docs/history/CHAT-4.md)
 - [第 5 轮开发记录](docs/history/CHAT-5.md)
 - [第 6 轮开发记录](docs/history/CHAT-6.md)
+- [第 7 轮开发记录](docs/history/CHAT-7.md)
 
 ## 当前注意事项
 

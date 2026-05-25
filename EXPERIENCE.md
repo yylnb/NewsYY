@@ -734,3 +734,36 @@ connect ECONNREFUSED 127.0.0.1:3100
 ### 经验
 
 Windows PowerShell 中的中文显示问题不能直接等同于接口或数据库编码问题。遇到 JSON 中文乱码时，应换一个 UTF-8 可靠的客户端交叉验证，比如 Node fetch、浏览器或 curl，并区分“传输内容错误”和“终端显示错误”。
+
+## 案例 23：新增主项目迁移前先确认 `.env` 里是否真有 `DATABASE_URL`
+
+### 尝试
+
+按主题拆分用户关键词偏好后，主项目新增了 `selectedKeywordsJson` 和 `customKeywordsJson` 两个 JSONB 字段。完成 schema 和迁移文件后，准备判断是否可以直接执行：
+
+```powershell
+npm.cmd run db:migrate
+```
+
+### 碰壁
+
+先用脱敏脚本读取根目录 `.env`，发现当前文件里没有可读取的 `DATABASE_URL`。如果此时继续执行迁移，要么 Prisma 直接失败，要么容易让人误以为迁移已经应用。
+
+### 纠正
+
+只执行低风险的客户端生成和类型检查：
+
+```powershell
+npm.cmd run db:generate
+npm.cmd run typecheck
+```
+
+同时明确记录：迁移文件已经创建，但数据库结构尚未修改，需要等 `.env` 中 `DATABASE_URL` 指向本地或安全开发库后再执行 `db:migrate`。
+
+### 成功
+
+代码通过 Prisma Client 生成和 TypeScript 类型检查，`feat: split keyword preferences by topic` 提交完成；数据库迁移边界也被写入 README、PLAN 和本轮历史记录，避免后续误判“代码已提交”等于“数据库已升级”。
+
+### 经验
+
+新增 Prisma 迁移后，第一步不是直接跑迁移，而是确认当前进程实际会读到哪个数据库 URL。`db:generate` 可以先做代码侧验证；`db:migrate` 只有在目标库明确时才执行，并且文档里要写清楚迁移是否已经应用。

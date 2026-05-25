@@ -101,6 +101,7 @@
 - `app/preferences/page.tsx`
 - `components/HistoryConsole.tsx`
 - `components/AdminConsole.tsx`
+- `config/topic-taxonomy.json`
 - `lib/brief/topic-config.ts`
 - `styles/design-tokens.css`
 - `app/globals.css`
