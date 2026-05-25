@@ -81,6 +81,8 @@ const INITIAL_BRIEF: DailyBrief = {
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
   topicPreset: encodeTopicPreset(["ai", "global_news", "football"]),
   includeKeywords: "",
+  selectedKeywordsByTopic: {},
+  customKeywordsByTopic: {},
   excludeKeywords: "",
   contentStyle: "brief",
   promptAssistEnabled: false,

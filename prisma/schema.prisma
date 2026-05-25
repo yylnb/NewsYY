@@ -39,6 +39,8 @@ model User {
   unsubscribeToken String           @unique
   topicPreset      String           @default("balanced")
   includeKeywords  String?          @db.Text
+  selectedKeywordsJson Json?
+  customKeywordsJson Json?
   excludeKeywords  String?          @db.Text
   contentStyle     String           @default("brief")
   promptAssistEnabled Boolean       @default(false)

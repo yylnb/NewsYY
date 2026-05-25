@@ -4,9 +4,13 @@ export type TopicPreset = string;
 
 export type ContentStyle = "brief" | "standard" | "deep" | "investment" | "football";
 
+export type KeywordMapByTopic = Record<string, string[]>;
+
 export type UserBriefPreferences = {
   topicPreset: TopicPreset;
   includeKeywords: string;
+  selectedKeywordsByTopic: KeywordMapByTopic;
+  customKeywordsByTopic: KeywordMapByTopic;
   excludeKeywords: string;
   contentStyle: ContentStyle;
   promptAssistEnabled: boolean;

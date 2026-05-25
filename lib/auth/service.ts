@@ -1,12 +1,14 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import type {
   ContentStyle,
+  KeywordMapByTopic,
   PublicUser,
   SubscriptionStatus,
   UserBriefPreferences,
 } from "./types.ts";
 import { encodeTopicPreset, normalizeTopicKeys } from "../brief/topic-config.ts";
-import { getCanonicalKeyword } from "../brief/topic-taxonomy.ts";
+import { getCanonicalKeyword, getTopicThemeByKey } from "../brief/topic-taxonomy.ts";
 import { normalizePreferredSourcesValue } from "../brief/preferred-sources.ts";
 import { hasDatabaseConnectionString } from "../brief/send-records.ts";
 import { getAuthSecret, isMockModeEnabled } from "../config/env.ts";
@@ -19,6 +21,8 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 type BriefPreferencesInput = Partial<{
   topicPreset: unknown;
   includeKeywords: unknown;
+  selectedKeywordsByTopic: unknown;
+  customKeywordsByTopic: unknown;
   excludeKeywords: unknown;
   contentStyle: unknown;
   promptAssistEnabled: unknown;
@@ -232,7 +236,17 @@ export async function updateUserBriefPreferences(
     where: {
       id: userId,
     },
-    data: preferences,
+    data: {
+      topicPreset: preferences.topicPreset,
+      includeKeywords: preferences.includeKeywords,
+      selectedKeywordsJson: toJsonInput(preferences.selectedKeywordsByTopic),
+      customKeywordsJson: toJsonInput(preferences.customKeywordsByTopic),
+      excludeKeywords: preferences.excludeKeywords,
+      contentStyle: preferences.contentStyle,
+      promptAssistEnabled: preferences.promptAssistEnabled,
+      preferenceSummary: preferences.preferenceSummary,
+      preferredSources: preferences.preferredSources,
+    },
   });
 
   return toPublicUser(user);
@@ -310,9 +324,19 @@ function normalizeAndValidateEmail(emailInput: string) {
 }
 
 function normalizeBriefPreferences(input: BriefPreferencesInput): UserBriefPreferences {
+  const hasTopicKeywordMaps =
+    Object.hasOwn(input, "selectedKeywordsByTopic") || Object.hasOwn(input, "customKeywordsByTopic");
+  const selectedKeywordsByTopic = normalizeKeywordMap(input.selectedKeywordsByTopic);
+  const customKeywordsByTopic = normalizeKeywordMap(input.customKeywordsByTopic);
+  const includeKeywords = hasTopicKeywordMaps
+    ? serializeKeywordList(flattenKeywordMaps(selectedKeywordsByTopic, customKeywordsByTopic))
+    : normalizeKeywordText(input.includeKeywords);
+
   return {
     topicPreset: normalizeTopicPreset(input.topicPreset),
-    includeKeywords: normalizeKeywordText(input.includeKeywords),
+    includeKeywords,
+    selectedKeywordsByTopic,
+    customKeywordsByTopic,
     excludeKeywords: normalizeKeywordText(input.excludeKeywords),
     contentStyle: normalizeContentStyle(input.contentStyle),
     promptAssistEnabled: input.promptAssistEnabled === true,
@@ -364,6 +388,59 @@ function normalizeKeywordText(value: unknown) {
     .slice(0, 1800);
 }
 
+function normalizeKeywordMap(value: unknown): KeywordMapByTopic {
+  if (!isPlainRecord(value)) {
+    return {};
+  }
+
+  const result: KeywordMapByTopic = {};
+
+  for (const [themeKey, rawKeywords] of Object.entries(value)) {
+    if (!getTopicThemeByKey(themeKey) || !Array.isArray(rawKeywords)) {
+      continue;
+    }
+
+    const keywords = dedupeKeywords(
+      rawKeywords
+        .filter((keyword): keyword is string => typeof keyword === "string")
+        .map((keyword) => getCanonicalKeyword(keyword.trim()))
+        .filter(Boolean),
+    ).slice(0, 80);
+
+    if (keywords.length > 0) {
+      result[themeKey] = keywords;
+    }
+  }
+
+  return result;
+}
+
+function flattenKeywordMaps(...maps: KeywordMapByTopic[]) {
+  return dedupeKeywords(maps.flatMap((map) => Object.values(map).flat()));
+}
+
+function serializeKeywordList(keywords: string[]) {
+  return dedupeKeywords(keywords).slice(0, 120).join("，").slice(0, 1800);
+}
+
+function dedupeKeywords(keywords: string[]) {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const keyword of keywords) {
+    const canonical = getCanonicalKeyword(keyword.trim());
+
+    if (!canonical || seen.has(canonical)) {
+      continue;
+    }
+
+    seen.add(canonical);
+    result.push(canonical);
+  }
+
+  return result;
+}
+
 function normalizeLongText(value: unknown, maxLength: number) {
   if (typeof value !== "string") {
     return "";
@@ -374,6 +451,14 @@ function normalizeLongText(value: unknown, maxLength: number) {
 
 function normalizePreferredSources(value: unknown) {
   return normalizePreferredSourcesValue(value);
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function toJsonInput(value: unknown): Prisma.InputJsonValue {
+  return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }
 
 function readBearerToken(authHeader: string | undefined) {
@@ -454,6 +539,8 @@ function toPublicUser(user: {
   unsubscribeToken: string;
   topicPreset?: string;
   includeKeywords?: string | null;
+  selectedKeywordsJson?: unknown;
+  customKeywordsJson?: unknown;
   excludeKeywords?: string | null;
   contentStyle?: string;
   promptAssistEnabled?: boolean;
@@ -466,6 +553,8 @@ function toPublicUser(user: {
   const preferences = normalizeBriefPreferences({
     topicPreset: user.topicPreset,
     includeKeywords: user.includeKeywords ?? "",
+    ...(user.selectedKeywordsJson ? { selectedKeywordsByTopic: user.selectedKeywordsJson } : {}),
+    ...(user.customKeywordsJson ? { customKeywordsByTopic: user.customKeywordsJson } : {}),
     excludeKeywords: user.excludeKeywords ?? "",
     contentStyle: user.contentStyle,
     promptAssistEnabled: user.promptAssistEnabled ?? false,

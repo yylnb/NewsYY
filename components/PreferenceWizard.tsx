@@ -7,6 +7,7 @@ import type {
   PreferenceSuggestionsResponse,
   PreferencesResponse,
   PublicUser,
+  KeywordMapByTopic,
   UserBriefPreferences,
 } from "@/lib/auth/types";
 import {
@@ -22,6 +23,8 @@ import { getTopicKeywordLabel } from "@/lib/brief/keyword-source-config";
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
   topicPreset: encodeTopicPreset(["ai", "global_news", "football"]),
   includeKeywords: "",
+  selectedKeywordsByTopic: {},
+  customKeywordsByTopic: {},
   excludeKeywords: "",
   contentStyle: "brief",
   promptAssistEnabled: false,
@@ -40,7 +43,6 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
   const [stepIndex, setStepIndex] = useState(0);
-  const [keywordRows, setKeywordRows] = useState<string[]>([]);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "failed">("idle");
   const [suggestionStatus, setSuggestionStatus] = useState<"idle" | "loading" | "failed">("idle");
@@ -66,14 +68,15 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
     () => selectedTopicKeys.map((key) => getTopicByKey(key)).filter((topic): topic is BriefTopic => Boolean(topic)),
     [selectedTopicKeys],
   );
-  const selectedKeywordSet = useMemo(
-    () => new Set(parseKeywordText(preferences.includeKeywords)),
-    [preferences.includeKeywords],
-  );
   const topicStepCount = selectedTopics.length;
   const finalStepIndex = topicStepCount + 1;
   const totalSteps = finalStepIndex + 1;
   const currentTopic = stepIndex > 0 && stepIndex <= topicStepCount ? selectedTopics[stepIndex - 1] : null;
+  const selectedKeywordSet = useMemo(
+    () => new Set(currentTopic ? preferences.selectedKeywordsByTopic[currentTopic.key] ?? [] : []),
+    [currentTopic, preferences.selectedKeywordsByTopic],
+  );
+  const currentCustomKeywordRows = currentTopic ? preferences.customKeywordsByTopic[currentTopic.key] ?? [] : [];
 
   async function loadCurrentUser(token: string) {
     try {
@@ -91,7 +94,6 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       setUser(payload.user);
       setPreferences(payload.user.preferences);
-      setKeywordRows(parseKeywordText(payload.user.preferences.includeKeywords));
       setLoadStatus("ready");
       setMessage("偏好已载入。");
     } catch (error) {
@@ -118,7 +120,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify(preferences),
+        body: JSON.stringify(withDerivedIncludeKeywords(preferences)),
       });
       const payload = (await response.json()) as PreferencesResponse;
 
@@ -128,7 +130,6 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       setUser(payload.user);
       setPreferences(payload.preferences);
-      setKeywordRows(parseKeywordText(payload.preferences.includeKeywords));
       setSaveStatus("idle");
       setMessage("偏好已保存，下一次发送会按这套问卷结果生成。");
     } catch (error) {
@@ -152,7 +153,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify(preferences),
+        body: JSON.stringify(withDerivedIncludeKeywords(preferences)),
       });
       const payload = (await response.json()) as PreferenceSuggestionsResponse;
 
@@ -171,17 +172,13 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
   }
 
   function applyPreferenceSuggestions() {
-    const nextKeywords = dedupeKeywords([...parseKeywordText(preferences.includeKeywords), ...suggestedKeywords]);
-
     setPreferences((current) => ({
-      ...current,
-      includeKeywords: serializeKeywords(nextKeywords),
+      ...withDerivedIncludeKeywords(current),
       preferenceSummary: suggestedSummary,
     }));
-    setKeywordRows(nextKeywords);
     setSuggestedKeywords([]);
     setSuggestedSummary("");
-    setMessage("AI 建议已应用到关键词和偏好摘要。");
+    setMessage("AI 建议已应用到偏好摘要。建议关键词仍可手动加入对应主题。");
   }
 
   function toggleTopic(topicKey: string) {
@@ -199,41 +196,48 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
     });
   }
 
-  function toggleKeyword(keyword: string) {
+  function toggleKeyword(topicKey: string, keyword: string) {
     setPreferences((current) => {
-      const keywords = parseKeywordText(current.includeKeywords);
-      const nextKeywords = keywords.includes(keyword)
-        ? keywords.filter((item) => item !== keyword)
-        : [...keywords, keyword];
-
-      setKeywordRows(nextKeywords);
-      return {
+      const currentKeywords = current.selectedKeywordsByTopic[topicKey] ?? [];
+      const nextTopicKeywords = currentKeywords.includes(keyword)
+        ? currentKeywords.filter((item) => item !== keyword)
+        : [...currentKeywords, keyword];
+      const nextSelectedKeywordsByTopic = writeTopicKeywords(
+        current.selectedKeywordsByTopic,
+        topicKey,
+        nextTopicKeywords,
+      );
+      return withDerivedIncludeKeywords({
         ...current,
-        includeKeywords: serializeKeywords(nextKeywords),
-      };
+        selectedKeywordsByTopic: nextSelectedKeywordsByTopic,
+      });
     });
   }
 
-  function addKeywordRow() {
-    setKeywordRows((rows) => [...rows, ""]);
+  function addKeywordRow(topicKey: string) {
+    updateCustomKeywordRows(topicKey, (rows) => [...rows, ""]);
   }
 
-  function updateKeywordRow(index: number, value: string) {
-    const nextKeywords = keywordRows.map((keyword, keywordIndex) => (keywordIndex === index ? value : keyword));
-    setKeywordRows(nextKeywords);
-    setPreferences((current) => ({
-      ...current,
-      includeKeywords: serializeKeywords(nextKeywords),
-    }));
+  function updateKeywordRow(topicKey: string, index: number, value: string) {
+    updateCustomKeywordRows(topicKey, (rows) => rows.map((keyword, keywordIndex) => (keywordIndex === index ? value : keyword)));
   }
 
-  function removeKeywordRow(index: number) {
-    const nextKeywords = keywordRows.filter((_, keywordIndex) => keywordIndex !== index);
-    setKeywordRows(nextKeywords);
-    setPreferences((current) => ({
-      ...current,
-      includeKeywords: serializeKeywords(nextKeywords),
-    }));
+  function removeKeywordRow(topicKey: string, index: number) {
+    updateCustomKeywordRows(topicKey, (rows) => rows.filter((_, keywordIndex) => keywordIndex !== index));
+  }
+
+  function updateCustomKeywordRows(topicKey: string, updater: (rows: string[]) => string[]) {
+    setPreferences((current) => {
+      const nextCustomKeywordsByTopic = writeTopicKeywords(
+        current.customKeywordsByTopic,
+        topicKey,
+        updater(current.customKeywordsByTopic[topicKey] ?? []),
+      );
+      return withDerivedIncludeKeywords({
+        ...current,
+        customKeywordsByTopic: nextCustomKeywordsByTopic,
+      });
+    });
   }
 
   function goNext() {
@@ -301,8 +305,8 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
                 <li data-active={stepIndex === finalStepIndex}>确认保存</li>
               </ol>
               <div className="selected-keyword-box">
-                <span className="field-label">已选关键词</span>
-                <p>{parseKeywordText(preferences.includeKeywords).join("，") || "还没有选择关键词"}</p>
+                <span className="field-label">已选关键词（按主题）</span>
+                <p>{formatKeywordGroups(preferences, selectedTopics) || "还没有选择关键词"}</p>
               </div>
             </aside>
 
@@ -318,7 +322,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
                 <TopicKeywordStep
                   topic={currentTopic}
                   selectedKeywordSet={selectedKeywordSet}
-                  keywordRows={keywordRows}
+                  keywordRows={currentCustomKeywordRows}
                   onToggleKeyword={toggleKeyword}
                   onAddKeywordRow={addKeywordRow}
                   onUpdateKeywordRow={updateKeywordRow}
@@ -426,10 +430,10 @@ function TopicKeywordStep({
   topic: BriefTopic;
   selectedKeywordSet: Set<string>;
   keywordRows: string[];
-  onToggleKeyword: (keyword: string) => void;
-  onAddKeywordRow: () => void;
-  onUpdateKeywordRow: (index: number, value: string) => void;
-  onRemoveKeywordRow: (index: number) => void;
+  onToggleKeyword: (topicKey: string, keyword: string) => void;
+  onAddKeywordRow: (topicKey: string) => void;
+  onUpdateKeywordRow: (topicKey: string, index: number, value: string) => void;
+  onRemoveKeywordRow: (topicKey: string, index: number) => void;
 }) {
   return (
     <div className="stack-lg">
@@ -453,7 +457,7 @@ function TopicKeywordStep({
                     data-active={selectedKeywordSet.has(keywordLabel)}
                     type="button"
                     aria-pressed={selectedKeywordSet.has(keywordLabel)}
-                    onClick={() => onToggleKeyword(keywordLabel)}
+                    onClick={() => onToggleKeyword(topic.key, keywordLabel)}
                   >
                     {keywordLabel}
                   </button>
@@ -467,27 +471,27 @@ function TopicKeywordStep({
         <div className="admin-section-toolbar">
           <div className="stack-sm">
             <h3 className="section-title">自定义关键词</h3>
-            <p className="body-copy">可以写入你常看的球队、公司、城市或人物。每行一个，支持编辑和删除。</p>
+            <p className="body-copy">仅属于当前主题。可以写入你常看的球队、公司、城市或人物。每行一个，支持编辑和删除。</p>
           </div>
         </div>
         {keywordRows.length === 0 ? (
-          <p className="helper-text">还没有自定义或已选关键词。</p>
+          <p className="helper-text">当前主题还没有自定义关键词。</p>
         ) : null}
         {keywordRows.map((keyword, index) => (
           <div className="custom-keyword-row" key={`keyword-row-${index}`}>
             <input
               className="text-input state-transition"
               value={keyword}
-              onChange={(event) => onUpdateKeywordRow(index, event.target.value)}
+              onChange={(event) => onUpdateKeywordRow(topic.key, index, event.target.value)}
               placeholder={`自定义${topic.title}关键词，例如你常看的球队、公司或城市`}
             />
-            <button className="secondary-button state-transition" type="button" onClick={() => onRemoveKeywordRow(index)}>
+            <button className="secondary-button state-transition" type="button" onClick={() => onRemoveKeywordRow(topic.key, index)}>
               删除
             </button>
           </div>
         ))}
         <div className="button-row">
-          <button className="secondary-button state-transition" type="button" onClick={onAddKeywordRow}>
+          <button className="secondary-button state-transition" type="button" onClick={() => onAddKeywordRow(topic.key)}>
             加入
           </button>
         </div>
@@ -530,7 +534,7 @@ function FinalStep({
       </div>
       <div className="preference-review-grid">
         <Detail label="主题" value={selectedTopics.map((topic) => topic.title).join("，")} />
-        <Detail label="关键词" value={preferences.includeKeywords || "未选择"} />
+        <Detail label="关键词" value={formatKeywordGroups(preferences, selectedTopics) || "未选择"} />
       </div>
       <div className="preference-block">
         <span className="field-label">内容风格</span>
@@ -649,6 +653,44 @@ function parseKeywordText(value: string) {
     .map((item) => item.trim())
     .filter(Boolean)
     .slice(0, 120);
+}
+
+function withDerivedIncludeKeywords(preferences: UserBriefPreferences): UserBriefPreferences {
+  return {
+    ...preferences,
+    includeKeywords: serializeKeywords(flattenKeywordMaps(preferences.selectedKeywordsByTopic, preferences.customKeywordsByTopic)),
+  };
+}
+
+function writeTopicKeywords(keywordMap: KeywordMapByTopic, topicKey: string, keywords: string[]): KeywordMapByTopic {
+  const nextMap = { ...keywordMap };
+  const nextKeywords = keywords.slice(0, 80);
+
+  if (nextKeywords.length === 0) {
+    delete nextMap[topicKey];
+  } else {
+    nextMap[topicKey] = nextKeywords;
+  }
+
+  return nextMap;
+}
+
+function flattenKeywordMaps(...maps: KeywordMapByTopic[]) {
+  return maps.flatMap((map) => Object.values(map).flat());
+}
+
+function formatKeywordGroups(preferences: UserBriefPreferences, selectedTopics: BriefTopic[]) {
+  return selectedTopics
+    .map((topic) => {
+      const keywords = dedupeKeywords([
+        ...(preferences.selectedKeywordsByTopic[topic.key] ?? []),
+        ...(preferences.customKeywordsByTopic[topic.key] ?? []),
+      ]);
+
+      return keywords.length > 0 ? `${topic.title}：${keywords.join("，")}` : "";
+    })
+    .filter(Boolean)
+    .join("；");
 }
 
 function serializeKeywords(keywords: string[]) {

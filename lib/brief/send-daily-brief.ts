@@ -42,6 +42,8 @@ export type SendDailyBriefOptions = {
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
   topicPreset: "balanced",
   includeKeywords: "",
+  selectedKeywordsByTopic: {},
+  customKeywordsByTopic: {},
   excludeKeywords: "",
   contentStyle: "brief",
   promptAssistEnabled: false,
@@ -164,10 +166,9 @@ type SelectedSources = {
 async function selectDailyBriefSources(preferencesInput?: UserBriefPreferences): Promise<SelectedSources> {
   const preferences = resolvePreferences(preferencesInput);
   const topics = getSelectedTopics(preferences);
-  const includeKeywords = parseKeywordList(preferences.includeKeywords);
   const targetCount = getTargetItemCount(preferences.contentStyle);
   const sections = await Promise.all(
-    topics.map((topic) => selectTopicSources(topic, includeKeywords, targetCount, preferences)),
+    topics.map((topic) => selectTopicSources(topic, getKeywordsForTopic(preferences, topic.key), targetCount, preferences)),
   );
   const usableSections = sections.filter((section) => section.results.length > 0);
   const totalResults = usableSections.reduce((count, section) => count + section.results.length, 0);
@@ -361,6 +362,8 @@ function buildSectionGenerationMessages(
   sectionResults: SectionSearchResults,
   preferences: UserBriefPreferences,
 ): DeepSeekMessage[] {
+  const sectionKeywords = getKeywordsForTopic(preferences, sectionResults.key).join("，");
+
   return [
     {
       role: "system",
@@ -372,7 +375,7 @@ function buildSectionGenerationMessages(
       content: `日期：${date}
 栏目：${sectionResults.title}
 内容风格：${describeContentStyle(preferences.contentStyle)}
-用户关注关键词：${preferences.includeKeywords || "无"}
+本栏目用户关注关键词：${sectionKeywords || "无"}
 排除关键词：${preferences.excludeKeywords || "无"}
 偏好摘要：${preferences.preferenceSummary || "无"}
 
@@ -465,6 +468,8 @@ function resolvePreferences(input?: UserBriefPreferences): UserBriefPreferences 
   return {
     topicPreset: input?.topicPreset ?? DEFAULT_PREFERENCES.topicPreset,
     includeKeywords: input?.includeKeywords?.trim() ?? "",
+    selectedKeywordsByTopic: normalizeKeywordMap(input?.selectedKeywordsByTopic),
+    customKeywordsByTopic: normalizeKeywordMap(input?.customKeywordsByTopic),
     excludeKeywords: input?.excludeKeywords?.trim() ?? "",
     contentStyle: normalizeContentStyle(input?.contentStyle),
     promptAssistEnabled: input?.promptAssistEnabled ?? false,
@@ -503,6 +508,52 @@ function parseKeywordList(value: string) {
     .split(/[,，\n]/)
     .map((keyword) => keyword.trim())
     .filter(Boolean);
+}
+
+function getKeywordsForTopic(preferences: UserBriefPreferences, topicKey: string) {
+  const selected = preferences.selectedKeywordsByTopic[topicKey] ?? [];
+  const custom = preferences.customKeywordsByTopic[topicKey] ?? [];
+
+  if (hasTopicKeywordMaps(preferences)) {
+    return dedupeKeywords([...selected, ...custom]);
+  }
+
+  return parseKeywordList(preferences.includeKeywords);
+}
+
+function hasTopicKeywordMaps(preferences: UserBriefPreferences) {
+  return (
+    Object.keys(preferences.selectedKeywordsByTopic).length > 0 ||
+    Object.keys(preferences.customKeywordsByTopic).length > 0
+  );
+}
+
+function normalizeKeywordMap(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+
+  const result: Record<string, string[]> = {};
+
+  for (const [topicKey, keywords] of Object.entries(value)) {
+    if (!Array.isArray(keywords)) {
+      continue;
+    }
+
+    const normalizedKeywords = dedupeKeywords(
+      keywords.filter((keyword): keyword is string => typeof keyword === "string").map(getCanonicalKeyword),
+    );
+
+    if (normalizedKeywords.length > 0) {
+      result[topicKey] = normalizedKeywords;
+    }
+  }
+
+  return result;
+}
+
+function dedupeKeywords(keywords: string[]) {
+  return Array.from(new Set(keywords.map((keyword) => keyword.trim()).filter(Boolean))).slice(0, 120);
 }
 
 function normalizeKeywordForMatch(value: string) {
