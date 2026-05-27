@@ -55,6 +55,9 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
 
 const DEFAULT_DEEPSEEK_GENERATION_MODEL = "deepseek-v4-pro";
 const DEEPSEEK_SUMMARY_MAX_TOKENS = 1200;
+const BRIEF_TITLE_PREFIX = "NewsYY每日晨报 | ";
+const BRIEF_TITLE_SUFFIX_MIN_LENGTH = 8;
+const BRIEF_TITLE_SUFFIX_MAX_LENGTH = 24;
 
 export function createRunId() {
   const date = getBeijingDate();
@@ -387,7 +390,7 @@ async function generateDailyBriefSummary(
       maxTokens: DEEPSEEK_SUMMARY_MAX_TOKENS,
     });
     const parsed = parseBriefJson(runId, rawText);
-    return validateDailyBriefSummary(runId, parsed);
+    return validateDailyBriefSummary(runId, parsed, sections);
   } catch (error) {
     console.error("[daily-brief] falling back to deterministic summary", {
       runId,
@@ -475,10 +478,13 @@ ${JSON.stringify(sections, null, 2)}
 硬性要求：
 1. 只能概括这些已生成栏目，不得新增、删除、改写栏目 items。
 2. 不要输出 sections 或 items；栏目内容由上一阶段结果原样保留。
+3. title 必须严格使用格式：NewsYY每日晨报 | xxxxx。
+4. xxxxx 必须概括当天已生成栏目里的新闻主线，不要写日期、星期、年份、月份或“今日日期”。
+5. xxxxx 建议 8 到 24 个中文字符，必须是具体新闻概括；不要只写“中文每日晨报”“每日晨报”“今日晨报”这类泛标题。
 
 输出 JSON schema：
 {
-  "title": "晨报标题",
+  "title": "NewsYY每日晨报 | 具体新闻主线",
   "openingSummary": "2到3句开场摘要",
   "finalTakeaway": "一句今日重点"
 }`,
@@ -696,7 +702,7 @@ function getJsonParseCandidates(rawText: string) {
   return Array.from(new Set(candidates.filter(Boolean)));
 }
 
-function validateDailyBriefSummary(runId: string, value: unknown) {
+function validateDailyBriefSummary(runId: string, value: unknown, sections: DailyBriefSection[]) {
   if (!isRecord(value)) {
     throw createFailure(runId, "generate", "BRIEF_SCHEMA_INVALID", "晨报摘要结构不是对象");
   }
@@ -710,7 +716,7 @@ function validateDailyBriefSummary(runId: string, value: unknown) {
   }
 
   return {
-    title: value.title,
+    title: normalizeBriefTitle(value.title, sections),
     openingSummary: value.openingSummary,
     finalTakeaway: value.finalTakeaway,
   };
@@ -721,10 +727,60 @@ function createFallbackBriefSummary(sections: DailyBriefSection[]) {
   const itemCount = sections.reduce((count, section) => count + section.items.length, 0);
 
   return {
-    title: `${topicTitles}每日晨报`,
+    title: createFallbackBriefTitle(sections),
     openingSummary: `今日晨报覆盖${topicTitles}等栏目，共整理 ${itemCount} 条已确认来源的最新进展。`,
     finalTakeaway: "今日重点请关注以上栏目中评分最高且来源明确的最新进展。",
   };
+}
+
+function normalizeBriefTitle(value: string, sections: DailyBriefSection[]) {
+  const rawTitle = value.trim().replace(/\s+/g, " ");
+  const rawSuffix = rawTitle.startsWith(BRIEF_TITLE_PREFIX)
+    ? rawTitle.slice(BRIEF_TITLE_PREFIX.length)
+    : rawTitle
+        .replace(/^NewsYY\s*每日晨报\s*[|｜:：-]?\s*/i, "")
+        .replace(/^中文每日晨报\s*[|｜:：-]?\s*/i, "")
+        .replace(/^每日晨报\s*[|｜:：-]?\s*/i, "")
+        .replace(/^今日晨报\s*[|｜:：-]?\s*/i, "");
+  const suffix = sanitizeBriefTitleSuffix(rawSuffix);
+
+  if (isUsableBriefTitleSuffix(suffix)) {
+    return `${BRIEF_TITLE_PREFIX}${suffix}`;
+  }
+
+  return createFallbackBriefTitle(sections);
+}
+
+function sanitizeBriefTitleSuffix(value: string) {
+  return value
+    .replace(/20\d{2}年\d{1,2}月\d{1,2}日/g, "")
+    .replace(/\d{1,2}月\d{1,2}日/g, "")
+    .replace(/20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}/g, "")
+    .replace(/星期[一二三四五六日天]/g, "")
+    .replace(/^[|｜:：\-\s]+|[|｜:：\-\s]+$/g, "")
+    .replace(/\s+/g, "");
+}
+
+function isUsableBriefTitleSuffix(value: string) {
+  if (value.length < BRIEF_TITLE_SUFFIX_MIN_LENGTH || value.length > BRIEF_TITLE_SUFFIX_MAX_LENGTH) {
+    return false;
+  }
+
+  return !/^(中文)?(每日|今日)?晨报$/.test(value);
+}
+
+function createFallbackBriefTitle(sections: DailyBriefSection[]) {
+  const firstItemTitle = sections.flatMap((section) => section.items).find((item) => item.title.trim())?.title ?? "";
+  const suffixFromItem = sanitizeBriefTitleSuffix(firstItemTitle)
+    .replace(/[《》"'“”‘’]/g, "")
+    .replace(/[，。；：、,.!?！？].*$/g, "");
+
+  if (suffixFromItem.length >= BRIEF_TITLE_SUFFIX_MIN_LENGTH) {
+    return `${BRIEF_TITLE_PREFIX}${suffixFromItem.slice(0, BRIEF_TITLE_SUFFIX_MAX_LENGTH)}`;
+  }
+
+  const topicTitles = sections.map((section) => section.title).filter(Boolean).join("、") || "个性化";
+  return `${BRIEF_TITLE_PREFIX}${topicTitles}焦点速览`;
 }
 
 function validateDailyBriefSection(

@@ -47,13 +47,16 @@ export function renderBriefEmailHtml(brief: DailyBrief, options: RenderBriefEmai
   return `
     <!doctype html>
     <html lang="zh-CN">
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
       <body style="margin: 0; padding: 0; background: #f5f0e8; color: #151515; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;">
         <div style="display: none; max-height: 0; overflow: hidden; opacity: 0;">${escapeHtml(brief.openingSummary.slice(0, 110))}</div>
-        <main style="max-width: 680px; margin: 0 auto; padding: 20px 10px;">
-          <div style="background: #fffaf3; border: 1px solid #ded2c4; border-radius: 10px; padding: 18px 16px 20px;">
-            <p style="display: inline-block; margin: 0 0 12px; padding: 5px 9px; border-radius: 999px; background: #7a1f2d; color: #ffffff; font-size: 17px; line-height: 1.15; font-weight: 800; letter-spacing: 0;">${escapeHtml(brief.date)}</p>
-            <h1 style="margin: 0 0 14px; font-size: 30px; line-height: 1.18; font-weight: 800; color: #101010; letter-spacing: 0;">${escapeHtml(brief.title)}</h1>
-            <section style="margin: 0 0 22px; padding: 12px 13px; background: #f0e7dc; border-left: 4px solid #d06a2d; border-radius: 7px;">
+        <main style="max-width: 680px; margin: 0 auto; padding: 28px 12px;">
+          <div style="background: #fffaf3; border: 1px solid #ded2c4; border-radius: 10px; padding: 24px 18px 22px;">
+            <p style="display: inline-block; margin: 0 0 16px; padding: 6px 10px; border-radius: 999px; background: #7a1f2d; color: #ffffff; font-size: 16px; line-height: 1.25; font-weight: 800; letter-spacing: 0;">${escapeHtml(brief.date)}</p>
+            <h1 style="margin: 0 0 22px; padding: 2px 0 3px; font-size: 26px; line-height: 1.32; font-weight: 800; color: #101010; letter-spacing: 0;">${escapeHtml(brief.title)}</h1>
+            <section style="margin: 0 0 26px; padding: 13px 14px; background: #f0e7dc; border-left: 4px solid #d06a2d; border-radius: 7px;">
               <p style="margin: 0; color: #302a24; font-size: 15px; line-height: 1.65;">${escapeHtml(brief.openingSummary)}</p>
             </section>
             ${sectionsHtml}
