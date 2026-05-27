@@ -88,6 +88,7 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
   customKeywordsByTopic: {},
   excludeKeywords: "",
   contentStyle: "brief",
+  scheduledSendTime: "08:00",
   promptAssistEnabled: false,
   preferenceSummary: "",
   preferredSources: "",
@@ -606,6 +607,7 @@ export function BriefingConsole({
                 <Detail label="当前主题" value={selectedTopics.map((topic) => topic.title).join("，") || "未设置"} />
                 <Detail label="关注关键词" value={selectedKeywords.slice(0, 12).join("，") || "未设置"} />
                 <Detail label="内容风格" value={describeContentStyle(preferences.contentStyle)} />
+                <Detail label="发送时间" value={`${preferences.scheduledSendTime || "08:00"} 北京时间`} />
               </div>
               <div className="button-row">
                 <a className="primary-button state-transition" href="/preferences">

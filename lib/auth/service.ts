@@ -25,6 +25,7 @@ type BriefPreferencesInput = Partial<{
   customKeywordsByTopic: unknown;
   excludeKeywords: unknown;
   contentStyle: unknown;
+  scheduledSendTime: unknown;
   promptAssistEnabled: unknown;
   preferenceSummary: unknown;
   preferredSources: unknown;
@@ -243,6 +244,7 @@ export async function updateUserBriefPreferences(
       customKeywordsJson: toJsonInput(preferences.customKeywordsByTopic),
       excludeKeywords: preferences.excludeKeywords,
       contentStyle: preferences.contentStyle,
+      scheduledSendTime: preferences.scheduledSendTime,
       promptAssistEnabled: preferences.promptAssistEnabled,
       preferenceSummary: preferences.preferenceSummary,
       preferredSources: preferences.preferredSources,
@@ -339,6 +341,7 @@ function normalizeBriefPreferences(input: BriefPreferencesInput): UserBriefPrefe
     customKeywordsByTopic,
     excludeKeywords: normalizeKeywordText(input.excludeKeywords),
     contentStyle: normalizeContentStyle(input.contentStyle),
+    scheduledSendTime: normalizeScheduledSendTime(input.scheduledSendTime),
     promptAssistEnabled: input.promptAssistEnabled === true,
     preferenceSummary: normalizeLongText(input.preferenceSummary, 1200),
     preferredSources: normalizePreferredSources(input.preferredSources),
@@ -371,6 +374,15 @@ function normalizeContentStyle(value: unknown): ContentStyle {
   }
 
   return "brief";
+}
+
+function normalizeScheduledSendTime(value: unknown) {
+  if (typeof value !== "string") {
+    return "08:00";
+  }
+
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
+  return match ? `${match[1]}:${match[2]}` : "08:00";
 }
 
 function normalizeKeywordText(value: unknown) {
@@ -543,6 +555,7 @@ function toPublicUser(user: {
   customKeywordsJson?: unknown;
   excludeKeywords?: string | null;
   contentStyle?: string;
+  scheduledSendTime?: string;
   promptAssistEnabled?: boolean;
   preferenceSummary?: string | null;
   preferredSources?: string | null;
@@ -557,6 +570,7 @@ function toPublicUser(user: {
     ...(user.customKeywordsJson ? { customKeywordsByTopic: user.customKeywordsJson } : {}),
     excludeKeywords: user.excludeKeywords ?? "",
     contentStyle: user.contentStyle,
+    scheduledSendTime: user.scheduledSendTime,
     promptAssistEnabled: user.promptAssistEnabled ?? false,
     preferenceSummary: user.preferenceSummary ?? "",
     preferredSources: user.preferredSources ?? "",

@@ -31,6 +31,7 @@
 - `customKeywordsByTopic`
 - `excludeKeywords`
 - `contentStyle`
+- `scheduledSendTime`
 
 推荐放置层次如下：
 
@@ -69,7 +70,12 @@
    - 只影响 DeepSeek 写作 prompt
    - 不影响搜索 query 的基本安全形态
 
-7. `preferredSources`
+7. `scheduledSendTime`
+   - 只影响定时脚本是否到点发送
+   - 按北京时间解释，格式为 `HH:mm`
+   - 不影响手动发送、搜索 query 或写作 prompt
+
+8. `preferredSources`
    - 保存为按主题分组的 JSON map，例如 `{"football":["uefa.com"],"tech":["openai.com"]}`
    - 只能在对应主题的定向搜索里使用，不能作为全局来源拼到所有主题
    - 搜索时只抽取域名生成 `site:<domain>`，RSS/路径仅作为用户来源记录保留

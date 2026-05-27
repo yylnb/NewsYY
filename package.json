@@ -8,6 +8,7 @@
     "dev:all": "node scripts/dev.mjs",
     "dev:frontend": "next dev -p 3000",
     "dev:backend": "node --experimental-transform-types --env-file=.env backend/server.ts",
+    "collect:sources": "node --experimental-transform-types --env-file=.env scripts/collect-sources.ts",
     "send:scheduled": "node --experimental-transform-types --env-file=.env scripts/send-scheduled-brief.ts",
     "send:with-collect": "node --experimental-transform-types --env-file=.env scripts/collect-and-send-brief.ts",
     "build": "next build",

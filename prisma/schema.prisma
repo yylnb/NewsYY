@@ -43,6 +43,7 @@ model User {
   customKeywordsJson Json?
   excludeKeywords  String?          @db.Text
   contentStyle     String           @default("brief")
+  scheduledSendTime String          @default("08:00")
   promptAssistEnabled Boolean       @default(false)
   preferenceSummary String?         @db.Text
   preferredSources String?          @db.Text

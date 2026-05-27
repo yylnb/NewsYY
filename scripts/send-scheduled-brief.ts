@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { listActiveSubscribedUsers } from "../lib/auth/service.ts";
 import type { UserBriefPreferences } from "../lib/auth/types.ts";
-import { getBeijingDate } from "../lib/brief/date.ts";
+import { getBeijingDate, getBeijingMinutesOfDay } from "../lib/brief/date.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import {
   findSentRecordForRecipientOnBeijingDate,
@@ -20,6 +20,15 @@ type ScheduledRecipientResult =
       recipientEmail: string;
       existingRunId: string;
       userId?: string;
+    }
+  | {
+      ok: true;
+      status: "skipped";
+      reason: "not_due";
+      date: string;
+      recipientEmail: string;
+      userId?: string;
+      scheduledSendTime: string;
     }
   | {
       ok: true;
@@ -60,6 +69,7 @@ type ScheduledSendResult =
 
 export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
   const date = getBeijingDate();
+  const currentBeijingMinutes = getBeijingMinutesOfDay();
   const maxAttempts = readPositiveInt(process.env.SCHEDULED_SEND_MAX_ATTEMPTS, 3);
   const retryDelayMs = readPositiveInt(process.env.SCHEDULED_SEND_RETRY_DELAY_MS, 60_000);
 
@@ -79,6 +89,7 @@ export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
           recipientEmail: user.email,
           userId: user.id,
           preferences: user.preferences,
+          currentBeijingMinutes,
           unsubscribeUrl: createUnsubscribeUrl(user.unsubscribeToken),
           maxAttempts,
           retryDelayMs,
@@ -109,6 +120,7 @@ export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
   return sendScheduledBriefToRecipient({
     date,
     recipientEmail: getScheduledRecipientEmail(),
+    currentBeijingMinutes,
     maxAttempts,
     retryDelayMs,
   });
@@ -119,6 +131,7 @@ async function sendScheduledBriefToRecipient({
   recipientEmail,
   userId,
   preferences,
+  currentBeijingMinutes,
   unsubscribeUrl,
   maxAttempts,
   retryDelayMs,
@@ -127,11 +140,13 @@ async function sendScheduledBriefToRecipient({
   recipientEmail: string;
   userId?: string;
   preferences?: UserBriefPreferences;
+  currentBeijingMinutes: number;
   unsubscribeUrl?: string;
   maxAttempts: number;
   retryDelayMs: number;
 }): Promise<ScheduledRecipientResult> {
   const idempotencyKey = createScheduledIdempotencyKey(date, recipientEmail);
+  const scheduledSendTime = normalizeScheduledSendTime(preferences?.scheduledSendTime);
   const existingRecord = await findSentRecordForRecipientOnBeijingDate(recipientEmail, date);
 
   if (existingRecord) {
@@ -143,6 +158,18 @@ async function sendScheduledBriefToRecipient({
       recipientEmail,
       userId,
       existingRunId: existingRecord.runId,
+    };
+  }
+
+  if (currentBeijingMinutes < scheduledSendTimeToMinutes(scheduledSendTime)) {
+    return {
+      ok: true,
+      status: "skipped",
+      reason: "not_due",
+      date,
+      recipientEmail,
+      userId,
+      scheduledSendTime,
     };
   }
 
@@ -230,6 +257,16 @@ function getScheduledRecipientEmail() {
 function readPositiveInt(value: string | undefined, fallback: number) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function normalizeScheduledSendTime(value: string | undefined) {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value?.trim() ?? "");
+  return match ? `${match[1]}:${match[2]}` : "08:00";
+}
+
+function scheduledSendTimeToMinutes(value: string) {
+  const [hour, minute] = value.split(":").map(Number);
+  return hour * 60 + minute;
 }
 
 function createScheduledIdempotencyKey(date: string, recipientEmail: string) {

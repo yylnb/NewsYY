@@ -1,3 +1,6 @@
-# 每天北京时间 09:00 触发。服务器如果使用 UTC 时区，cron 时间应写 01:00。
+# 生产推荐拆成两个任务：
+# 1. 每天北京时间 05:00 只采集、去重、评分和打标签。服务器如果使用 UTC 时区，cron 时间应写前一天 21:00。
+# 2. 每 5 分钟扫描一次 active 用户，只给已到用户设定发送时间且当天未发送的用户发晨报。
 # 将 /path/to/NewsYY-v2 替换为真实部署目录。
-0 1 * * * cd /path/to/NewsYY-v2 && /usr/bin/npm run send:scheduled >> /path/to/NewsYY-v2/logs/scheduled-brief.log 2>&1
+0 21 * * * cd /path/to/NewsYY-v2 && /usr/bin/npm run collect:sources >> /path/to/NewsYY-v2/logs/article-collect.log 2>&1
+*/5 * * * * cd /path/to/NewsYY-v2 && /usr/bin/npm run send:scheduled >> /path/to/NewsYY-v2/logs/scheduled-brief.log 2>&1

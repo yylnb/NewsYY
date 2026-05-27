@@ -13,6 +13,7 @@ export type UserBriefPreferences = {
   customKeywordsByTopic: KeywordMapByTopic;
   excludeKeywords: string;
   contentStyle: ContentStyle;
+  scheduledSendTime: string;
   promptAssistEnabled: boolean;
   preferenceSummary: string;
   preferredSources: string;

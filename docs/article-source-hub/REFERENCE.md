@@ -196,13 +196,21 @@ PostgreSQL                127.0.0.1:5432
 06:00 NewsYY-v2 生成日报
 ```
 
-如果希望用一个 NewsYY-v2 命令串起采集和发送，可以使用：
+生产环境建议采集和发送拆开：
+
+```bash
+npm run collect:sources
+```
+
+这个脚本只请求 `ARTICLE_SOURCE_HUB_BASE_URL/api/collect/run`，等待 Hub 完成采集、去重、评分和打标，不会发送邮件，适合作为每天北京时间 05:00 的 cron 任务。
+
+如果希望用一个 NewsYY-v2 命令串起采集和发送做手动联调，可以使用：
 
 ```bash
 npm run send:with-collect
 ```
 
-这个脚本会先请求 `ARTICLE_SOURCE_HUB_BASE_URL/api/collect/run`，等待 Hub 完成采集、去重、评分和打标，再执行现有 `send:scheduled` 流程。它要求 Article Source Hub 服务已经在 `3200` 或配置的地址运行。
+这个脚本会先请求 `ARTICLE_SOURCE_HUB_BASE_URL/api/collect/run`，等待 Hub 完成采集、去重、评分和打标，再执行现有 `send:scheduled` 流程。它要求 Article Source Hub 服务已经在 `3200` 或配置的地址运行。由于它会继续进入发信判断，不建议作为生产 cron 主入口。
 
 来源运营配置可以在 NewsYY-v2 的 `config/source-config.json` 维护，也可以在 `/admin` 页面编辑。保存时主后端会请求 Article Source Hub 的 `/api/source-config`，把公众号账号同步为 WeChat Source，把关键词同步为规则标签；定向网址只在 NewsYY-v2 搜索阶段使用，不写入 Hub。
 

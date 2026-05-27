@@ -27,6 +27,7 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
   customKeywordsByTopic: {},
   excludeKeywords: "",
   contentStyle: "brief",
+  scheduledSendTime: "08:00",
   promptAssistEnabled: false,
   preferenceSummary: "",
   preferredSources: "",
@@ -558,6 +559,22 @@ function FinalStep({
           ))}
         </div>
       </div>
+      <label className="stack-sm" htmlFor="scheduled-send-time">
+        <span className="field-label">晨报发送时间</span>
+        <p className="helper-text">按北京时间发送。保存后，下一次定时任务会在这个时间之后发送当天晨报。</p>
+        <input
+          id="scheduled-send-time"
+          className="text-input state-transition"
+          type="time"
+          value={preferences.scheduledSendTime || "08:00"}
+          onChange={(event) =>
+            onChangePreferences((current) => ({
+              ...current,
+              scheduledSendTime: event.target.value || "08:00",
+            }))
+          }
+        />
+      </label>
       <div className="preference-block">
         <span className="field-label">AI 细化偏好</span>
         <div className="preference-ai-box">

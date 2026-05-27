@@ -1,0 +1,2 @@
+ALTER TABLE "User"
+ADD COLUMN "scheduledSendTime" TEXT NOT NULL DEFAULT '08:00';

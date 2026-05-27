@@ -22,7 +22,7 @@ NewsYY-v2 负责最终用户体验：
 - 邮件投递：通过 Resend 发送 HTML 邮件。
 - 用户系统：邮箱验证码登录、密码登录、会话 token、订阅启停和退订链接。
 - 偏好设置：细主题、按主题拆分的预设关键词/自定义关键词、排除词、内容风格、常看来源。
-- 定时发送：`npm run send:scheduled` 支持每日自动发送、失败重试和同日去重。
+- 定时发送：`npm run send:scheduled` 支持按用户设定时间发送、失败重试和同日去重。
 - 历史记录：查看最近发送、失败阶段、错误码、邮件 ID 和晨报内容。
 - 管理后台：查看用户数、成功率、健康检查、失败日志和基于历史内容手动重发。
 - 文章来源池：`article-source-hub/` 支持 RSS / WeChat 采集、规则打标和文章查询 API。
@@ -117,6 +117,7 @@ npm run build
 npm run db:generate
 npm run db:migrate
 npm run db:studio
+npm run collect:sources
 npm run send:scheduled
 npm run send:with-collect
 ```
@@ -125,9 +126,10 @@ npm run send:with-collect
 
 - 修改 `prisma/schema.prisma` 后需要执行 `npm run db:generate`。
 - `npm run db:migrate` 会修改数据库结构，执行前确认 `DATABASE_URL`。
-- 当前主项目用户偏好依赖 `selectedKeywordsJson` / `customKeywordsJson` 两个 JSONB 字段；拉取新代码后需要在确认目标库后执行 `npm run db:migrate`。
+- 当前主项目用户偏好依赖 `selectedKeywordsJson` / `customKeywordsJson` 和 `scheduledSendTime` 字段；拉取新代码后需要在确认目标库后执行 `npm run db:migrate`。
 - 定时脚本依赖数据库记录去重；缺少 `DATABASE_URL` 时不应自动发送。
-- `npm run send:with-collect` 会先调用 Article Source Hub 的 `/api/collect/run` 完成入库和打标，再执行定时日报发送，适合“公众号入库 -> 资源整理 -> 发送日报”的自动化任务。
+- `npm run collect:sources` 只调用 Article Source Hub 的 `/api/collect/run` 完成入库、评分和打标，适合作为每天北京时间 05:00 的生产采集任务。
+- `npm run send:with-collect` 会先采集再执行定时日报发送，保留为手动端到端联调入口，不建议作为生产 cron 主入口。
 - 来源运营配置在 `config/source-config.json`，也可以在 `/admin` 的“素材来源池”板块维护；公众号和 RSS/RSSHub 网站会同步为 Article Source Hub 的优先入库来源。
 
 ## 核心流程
@@ -151,6 +153,7 @@ npm run send:with-collect
 ```text
 cron / 手动执行 npm run send:scheduled
   -> 查找 active 用户
+  -> 跳过未到用户 scheduledSendTime 的用户
   -> 检查当天同邮箱是否已成功发送
   -> 有限重试
   -> 使用稳定 Resend 幂等键
@@ -162,6 +165,7 @@ cron / 手动执行 npm run send:scheduled
 ```text
 用户选择细主题
   -> 按主题保存预设关键词和自定义关键词
+  -> 保存北京时间 scheduledSendTime，默认 08:00
   -> Article Source Hub 按细主题取最近 24 小时素材
   -> 24 小时窗口内按同一新鲜度处理，窗口外才降权或丢弃
   -> 当前主题只使用当前主题关键词做偏好加分

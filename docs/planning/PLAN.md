@@ -175,7 +175,7 @@
 
 - 创建独立的发送脚本。
 - 复用第 1 版的搜索、生成、发送逻辑。
-- 使用 Linux cron 在每天北京时间 9 点触发。
+- 使用 Linux cron 每 5 分钟扫描一次，到用户设定的北京时间后才触发发送。
 
 验收标准：
 
@@ -187,6 +187,7 @@
 - 本地或服务器手动触发：`npm run send:scheduled`
 - cron 示例：`scripts/crontab.example`
 - 固定收件人：优先读取 `SCHEDULED_RECIPIENT_EMAIL`，未配置时回退到 `TEST_RECIPIENT_EMAIL`
+- 用户发送时间：`scheduledSendTime`，格式 `HH:mm`，按北京时间解释，默认 `08:00`
 
 ### 阶段 3.2：增加失败重试
 
@@ -206,6 +207,7 @@
 - 默认最多尝试 3 次，可通过 `SCHEDULED_SEND_MAX_ATTEMPTS` 调整。
 - 默认每次重试间隔 60000ms，可通过 `SCHEDULED_SEND_RETRY_DELAY_MS` 调整。
 - 发送前检查当天北京时间内是否已有成功记录，已有则跳过。
+- 发送前检查当前北京时间是否已到用户 `scheduledSendTime`，未到则返回 `skipped/not_due`，不调用 DeepSeek 或 Resend。
 - 定时任务使用同一天同一收件人的稳定 Resend 幂等键，降低重试重复发送风险。
 
 ## 第 4 版：用户系统
@@ -251,14 +253,14 @@
 
 - 用户表字段 `subscriptionStatus` 使用 `active` / `paused`。
 - 登录用户手动发送前会检查订阅状态。
-- 定时脚本只选择 `active` 用户；没有用户时才回退到 `SCHEDULED_RECIPIENT_EMAIL` / `TEST_RECIPIENT_EMAIL`。
+- 定时脚本只选择 `active` 用户，并按用户 `scheduledSendTime` 判断是否到点；没有用户时才回退到 `SCHEDULED_RECIPIENT_EMAIL` / `TEST_RECIPIENT_EMAIL`，回退收件人默认 08:00 之后才发送。
 - 邮件模板支持退订链接，访问 `/api/unsubscribe?token=...` 后会把用户状态改为 `paused`。
 
 ## 第 5 版：偏好设置
 
 目标：在固定 prompt 跑稳后，再开放个性化。
 
-开发状态：持续推进。当前已经实现用户级偏好保存与生成链路生效：用户登录后可以选择细主题、按主题选择网站预设关键词、按主题填写自定义关键词、设置排除词和内容风格；手动发送与定时发送都会读取用户偏好。
+开发状态：持续推进。当前已经实现用户级偏好保存与生成链路生效：用户登录后可以选择细主题、按主题选择网站预设关键词、按主题填写自定义关键词、设置排除词、内容风格和晨报发送时间；手动发送与定时发送都会读取用户偏好。
 
 ### 阶段 5.1：主题偏好
 
@@ -286,6 +288,7 @@
 - `selectedKeywordsJson` 保存用户点击的网站预设关键词，结构为 `{ [themeKey]: string[] }`。
 - `customKeywordsJson` 保存用户手写关键词，结构为 `{ [themeKey]: string[] }`。
 - `includeKeywords` 保留为派生扁平文本，由后端从上述两个 JSON 字段重算，用于兼容旧展示、AI prompt 和旧逻辑。
+- `scheduledSendTime` 保存用户定时晨报发送时间，格式为 `HH:mm`，只用于定时任务，手动发送仍立即执行。
 - `/preferences` 页面只在当前主题下显示当前主题的自定义关键词；点击预设关键词只切换芯片选中态，不写入自定义输入行。
 - 保存偏好时会做关键词 canonical 化，例如 `openai` 归一为 `OpenAI`，`巴塞罗那` 归一为 `巴萨`。
 - 晨报筛选按主题取偏好：生成 `football` 栏目时只用足球关键词，生成 `ai` 栏目时只用 AI 关键词。
@@ -370,5 +373,5 @@
 
 1. 确认主项目 `.env` 中的 `DATABASE_URL` 指向安全开发库后，执行 `npm.cmd run db:migrate`，应用 `selectedKeywordsJson` / `customKeywordsJson` 迁移。
 2. 启动前后端，在 `/preferences` 验证预设关键词不会进入自定义关键词行，且足球、AI 等主题的自定义关键词互不串页。
-3. 重新运行 Article Source Hub 采集、评分和打标签，再执行 `npm.cmd run send:with-collect` 验证 24 小时内素材优先、素材不足才智谱兜底。
+3. 重新运行 Article Source Hub 采集、评分和打标签，再执行 `npm.cmd run send:scheduled` 验证到点用户发送、未到点用户跳过、24 小时内素材优先和素材不足才智谱兜底。
 4. 第 6.2 质量优化继续从“新闻去重”和“来源可信度排序”开始。
