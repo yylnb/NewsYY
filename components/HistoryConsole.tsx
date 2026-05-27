@@ -247,8 +247,8 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                           {section.title}
                         </span>
                         <ol className="preview-list">
-                          {section.items.map((item) => (
-                            <li key={`${section.key}-${item.title}`} className="stack-sm">
+                          {section.items.map((item, itemIndex) => (
+                            <li key={getBriefItemKey(section.key, item, itemIndex)} className="stack-sm">
                               <div>
                                 <p className="preview-item-title">{item.title}</p>
                                 <p className="preview-item-summary">{item.summary}</p>
@@ -295,6 +295,10 @@ function Detail({ label, value }: { label: string; value: string }) {
       <span className="result-value">{value}</span>
     </div>
   );
+}
+
+function getBriefItemKey(sectionKey: string, item: { sourceUrl: string }, index: number) {
+  return `${sectionKey}-${item.sourceUrl}-${index}`;
 }
 
 function OptionalItemNote({ label, value }: { label: string; value?: string }) {
