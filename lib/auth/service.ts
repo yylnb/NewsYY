@@ -11,7 +11,7 @@ import { encodeTopicPreset, normalizeTopicKeys } from "../brief/topic-config.ts"
 import { getCanonicalKeyword, getTopicThemeByKey } from "../brief/topic-taxonomy.ts";
 import { normalizePreferredSourcesValue } from "../brief/preferred-sources.ts";
 import { hasDatabaseConnectionString } from "../brief/send-records.ts";
-import { getAuthSecret, isMockModeEnabled } from "../config/env.ts";
+import { getAuthSecret, getVerifyEmailFrom, isMockModeEnabled } from "../config/env.ts";
 import { getPrismaClient } from "../db/prisma.ts";
 import { sendWithResend } from "../vendors/resend.ts";
 
@@ -519,10 +519,10 @@ function verifyPassword(password: string, storedHash: string) {
 }
 
 async function sendLoginCodeEmail(email: string, code: string) {
-  const from = process.env.EMAIL_FROM?.trim();
+  const from = getVerifyEmailFrom();
 
   if (!from) {
-    throw new AuthError("缺少 EMAIL_FROM，无法发送登录验证码", 503);
+    throw new AuthError("缺少 VERIFY_EMAIL_FROM 或 EMAIL_FROM，无法发送登录验证码", 503);
   }
 
   await sendWithResend({

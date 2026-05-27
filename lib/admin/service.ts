@@ -11,7 +11,7 @@ import {
 } from "../brief/send-records.ts";
 import type { DailyBrief, SendBriefResponse, SendRecordSummary } from "../brief/types.ts";
 import { createRunId } from "../brief/send-daily-brief.ts";
-import { getHealthChecks, getAdminApiToken, getBackendPublicUrl } from "../config/env.ts";
+import { getHealthChecks, getAdminApiToken, getBackendPublicUrl, getBriefEmailFrom } from "../config/env.ts";
 import { getPrismaClient } from "../db/prisma.ts";
 import { sendWithResend } from "../vendors/resend.ts";
 import {
@@ -176,8 +176,10 @@ export async function resendBriefFromRecord(originalRunId: string): Promise<Send
     throw new AdminError("缺少 RESEND_API_KEY，无法执行重发。", 503);
   }
 
-  if (!process.env.EMAIL_FROM?.trim()) {
-    throw new AdminError("缺少 EMAIL_FROM，无法执行重发。", 503);
+  const from = getBriefEmailFrom();
+
+  if (!from) {
+    throw new AdminError("缺少 BRIEF_EMAIL_FROM 或 EMAIL_FROM，无法执行重发。", 503);
   }
 
   if (record.user && record.user.subscriptionStatus !== "active") {
@@ -197,7 +199,7 @@ export async function resendBriefFromRecord(originalRunId: string): Promise<Send
     await markSendingStarted(rerunId);
 
     const emailResult = await sendWithResend({
-      from: process.env.EMAIL_FROM?.trim() ?? "",
+      from,
       to: record.recipientEmail,
       subject: `今日晨报 ${record.briefJson.date}（后台重发）`,
       html,

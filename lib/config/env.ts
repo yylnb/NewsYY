@@ -2,8 +2,6 @@ const REQUIRED_ENV_KEYS = [
   "RESEND_API_KEY",
   "ZHIPU_API_KEY",
   "DEEPSEEK_API_KEY",
-  "TEST_RECIPIENT_EMAIL",
-  "EMAIL_FROM",
   "DATABASE_URL",
   "AUTH_SECRET",
 ] as const;
@@ -24,8 +22,8 @@ export function getHealthChecks() {
     resend: envStatus.RESEND_API_KEY ? "configured" : "missing",
     zhipu: envStatus.ZHIPU_API_KEY ? "configured" : "missing",
     deepseek: envStatus.DEEPSEEK_API_KEY ? "configured" : "missing",
-    testRecipient: envStatus.TEST_RECIPIENT_EMAIL ? "configured" : "missing",
-    emailFrom: envStatus.EMAIL_FROM ? "configured" : "missing",
+    briefEmailFrom: getBriefEmailFrom() ? "configured" : "missing",
+    verifyEmailFrom: getVerifyEmailFrom() ? "configured" : "missing",
     database: envStatus.DATABASE_URL ? "configured" : "missing",
     authSecret: envStatus.AUTH_SECRET ? "configured" : "missing",
     mockMode: isMockModeEnabled() ? "enabled" : "disabled",
@@ -38,10 +36,6 @@ export function getHealthChecks() {
 
 export function isMockModeEnabled() {
   return process.env.USE_MOCK_SERVICES?.trim().toLowerCase() === "true";
-}
-
-export function getDefaultRecipientEmail() {
-  return process.env.TEST_RECIPIENT_EMAIL?.trim() ?? "";
 }
 
 export function getAppEnvironmentLabel() {
@@ -102,6 +96,18 @@ export function getSearxngBaseUrl() {
 
 export function getArticleSourceHubBaseUrl() {
   return process.env.ARTICLE_SOURCE_HUB_BASE_URL?.trim() ?? "";
+}
+
+export function getBriefEmailFrom() {
+  return process.env.BRIEF_EMAIL_FROM?.trim() || getLegacyEmailFrom();
+}
+
+export function getVerifyEmailFrom() {
+  return process.env.VERIFY_EMAIL_FROM?.trim() || getLegacyEmailFrom();
+}
+
+function getLegacyEmailFrom() {
+  return process.env.EMAIL_FROM?.trim() ?? "";
 }
 
 export function getAuthSecret() {

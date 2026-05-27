@@ -22,7 +22,7 @@ import {
   markSendingStarted,
   markSendSucceeded,
 } from "./send-records.ts";
-import { isMockModeEnabled } from "../config/env.ts";
+import { getBriefEmailFrom, isMockModeEnabled } from "../config/env.ts";
 import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
 import { generateWithDeepSeek, type DeepSeekMessage } from "../vendors/deepseek.ts";
 import { sendWithResend } from "../vendors/resend.ts";
@@ -130,7 +130,7 @@ export async function sendDailyBrief(
       "Resend 发送失败",
       () =>
         sendWithResend({
-          from: process.env.EMAIL_FROM?.trim() ?? "",
+          from: getBriefEmailFrom(),
           to: normalizedEmail,
           subject: `今日晨报 ${date}`,
           html,
@@ -491,8 +491,8 @@ function ensureConfigured(runId: string) {
     throw createFailure(runId, "send", "MISSING_RESEND_API_KEY", "缺少 RESEND_API_KEY");
   }
 
-  if (!process.env.EMAIL_FROM?.trim()) {
-    throw createFailure(runId, "send", "MISSING_EMAIL_FROM", "缺少 EMAIL_FROM");
+  if (!getBriefEmailFrom()) {
+    throw createFailure(runId, "send", "MISSING_EMAIL_FROM", "缺少 BRIEF_EMAIL_FROM 或 EMAIL_FROM");
   }
 
   if (!process.env.ARTICLE_SOURCE_HUB_BASE_URL?.trim() && !process.env.ZHIPU_API_KEY?.trim()) {

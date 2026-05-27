@@ -5,8 +5,8 @@ export type AdminHealthChecks = {
   resend: string;
   zhipu: string;
   deepseek: string;
-  testRecipient: string;
-  emailFrom: string;
+  briefEmailFrom: string;
+  verifyEmailFrom: string;
   database: string;
   authSecret: string;
   mockMode: string;
