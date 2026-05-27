@@ -57,7 +57,6 @@ const DEFAULT_DEEPSEEK_GENERATION_MODEL = "deepseek-v4-pro";
 const DEEPSEEK_SUMMARY_MAX_TOKENS = 1200;
 const BRIEF_TITLE_PREFIX = "NewsYY每日晨报 | ";
 const BRIEF_TITLE_SUFFIX_MIN_LENGTH = 8;
-const BRIEF_TITLE_SUFFIX_MAX_LENGTH = 24;
 
 export function createRunId() {
   const date = getBeijingDate();
@@ -480,12 +479,14 @@ ${JSON.stringify(sections, null, 2)}
 2. 不要输出 sections 或 items；栏目内容由上一阶段结果原样保留。
 3. title 必须严格使用格式：NewsYY每日晨报 | xxxxx。
 4. xxxxx 必须概括当天已生成栏目里的新闻主线，不要写日期、星期、年份、月份或“今日日期”。
-5. xxxxx 建议 8 到 24 个中文字符，必须是具体新闻概括；不要只写“中文每日晨报”“每日晨报”“今日晨报”这类泛标题。
+5. xxxxx 建议至少 16 个中文字符，必须是具体新闻概括；不要只写“中文每日晨报”“每日晨报”“今日晨报”这类泛标题。
+6. 如果标题包含公司名、产品名、金额、比分、排名或机构名，必须保留完整表达；宁愿标题稍长，也不要截断成半句话或半个数字。
+7. openingSummary 写 3 到 5 句，交代主要栏目和最值得读者先看的变化，不要只写一句概览。
 
 输出 JSON schema：
 {
   "title": "NewsYY每日晨报 | 具体新闻主线",
-  "openingSummary": "2到3句开场摘要",
+  "openingSummary": "3到5句开场摘要",
   "finalTakeaway": "一句今日重点"
 }`,
     },
@@ -762,21 +763,25 @@ function sanitizeBriefTitleSuffix(value: string) {
 }
 
 function isUsableBriefTitleSuffix(value: string) {
-  if (value.length < BRIEF_TITLE_SUFFIX_MIN_LENGTH || value.length > BRIEF_TITLE_SUFFIX_MAX_LENGTH) {
+  if (value.length < BRIEF_TITLE_SUFFIX_MIN_LENGTH) {
     return false;
   }
 
-  return !/^(中文)?(每日|今日)?晨报$/.test(value);
+  return !/^(中文)?(每日|今日)?晨报$/.test(value) && !isLikelyTruncatedBriefTitleSuffix(value);
+}
+
+function isLikelyTruncatedBriefTitleSuffix(value: string) {
+  return /(?:融资|募资|投资|估值|市值|收入|营收|利润|亏损|收购|并购|增长|下跌|上涨|售价|报价|合同|订单)[^，。；：、,.!?！？]{0,20}\d+(?:\.\d+)?$/.test(
+    value,
+  );
 }
 
 function createFallbackBriefTitle(sections: DailyBriefSection[]) {
   const firstItemTitle = sections.flatMap((section) => section.items).find((item) => item.title.trim())?.title ?? "";
-  const suffixFromItem = sanitizeBriefTitleSuffix(firstItemTitle)
-    .replace(/[《》"'“”‘’]/g, "")
-    .replace(/[，。；：、,.!?！？].*$/g, "");
+  const suffixFromItem = sanitizeBriefTitleSuffix(firstItemTitle).replace(/[《》"'“”‘’]/g, "");
 
   if (suffixFromItem.length >= BRIEF_TITLE_SUFFIX_MIN_LENGTH) {
-    return `${BRIEF_TITLE_PREFIX}${suffixFromItem.slice(0, BRIEF_TITLE_SUFFIX_MAX_LENGTH)}`;
+    return `${BRIEF_TITLE_PREFIX}${suffixFromItem}`;
   }
 
   const topicTitles = sections.map((section) => section.title).filter(Boolean).join("、") || "个性化";
