@@ -24,8 +24,8 @@ NewsYY-v2 负责最终用户体验：
 - 偏好设置：细主题、按主题拆分的预设关键词/自定义关键词、排除词、内容风格、常看来源。
 - 定时发送：`npm run send:scheduled` 支持按用户设定时间发送、失败重试和同日去重。
 - 历史记录：查看最近发送、失败阶段、错误码、邮件 ID 和晨报内容。
-- 管理后台：查看用户数、成功率、健康检查、失败日志和基于历史内容手动重发。
-- 文章来源池：`article-source-hub/` 支持 RSS / WeChat 采集、规则打标和文章查询 API。
+- 管理后台：查看用户数、成功率、健康检查、来源配置、发送记录、失败日志、已评分文章评分，并基于历史内容手动重发。
+- 文章来源池：`article-source-hub/` 支持 RSS / WeChat 采集、DeepSeek 四维评分、AI 编辑标题、规则打标和文章查询 API。
 
 ## 技术栈
 
@@ -119,7 +119,9 @@ ARTICLE_SOURCE_HUB_API_KEY=replace-with-a-long-random-string
 ARTICLE_SOURCE_HUB_MIN_RESULTS=3
 SCHEDULED_SEND_MAX_ATTEMPTS=3
 SCHEDULED_SEND_RETRY_DELAY_MS=60000
-EMAIL_FROM=Daily Brief <brief@example.com>
+EMAIL_FROM=NewsYY <DailyBrief@newsyy.top>
+BRIEF_EMAIL_FROM=NewsYY <Brief@newsyy.top>
+VERIFY_EMAIL_FROM=NewsYY <Vertify@newsyy.top>
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/newsyy_v2?schema=public
 AUTH_SECRET=replace-with-a-long-random-string
 ADMIN_API_TOKEN=replace-with-a-long-random-string
@@ -134,6 +136,7 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:3001
 
 - `AUTH_SECRET` 用于验证码和会话 token 的哈希盐，修改后旧会话会失效。
 - `ADMIN_API_TOKEN` 是后台页面的独立管理员令牌，不复用普通用户登录态。
+- `BRIEF_EMAIL_FROM` 用于晨报发送和后台重发，`VERIFY_EMAIL_FROM` 用于登录验证码；未配置时都会回退到旧的 `EMAIL_FROM`。
 - `USE_MOCK_SERVICES=true` 可跳过真实供应商调用，适合本地 UI 和 API 联调。
 - `SEARCH_PROVIDER=hybrid` 会优先查询 Article Source Hub，入库文章不足时再回退智谱搜索；也可设为 `article-source-hub`、`zhipu` 或 `searxng`。
 - `ARTICLE_SOURCE_HUB_BASE_URL` 指向本机 Article Source Hub 服务，默认开发地址建议为 `http://127.0.0.1:3200`。
@@ -203,6 +206,7 @@ cron / 手动执行 npm run send:scheduled
   -> tag 命中排除词时本地排序扣 30 分，不直接把文章删除
   -> 每个主题按摘要型 2 条、标准型 4 条、深度型 8 条选材
   -> 已评分候选不满时，先用 Article Source Hub 站内宽搜补齐，仍不足才调用智谱
+  -> 条目标题优先使用 Article Source Hub 的 AI 编辑标题，原始标题保留为 originalTitle 供后台溯源
   -> DeepSeek 栏目 prompt 逐条总结已选素材，不能合并、删除或替换
   -> DeepSeek 全文 prompt 只整理标题、开场摘要和今日重点
 ```
@@ -219,6 +223,8 @@ cron / 手动执行 npm run send:scheduled
 - `POST /api/send-brief`
 - `GET /api/send-records`
 - `GET /api/send-records/:runId`
+
+普通发送记录接口必须携带普通用户会话 `Authorization: Bearer <token>`，只返回当前 `userId` 绑定的记录；旧的未绑定记录只在管理后台可见。
 
 认证和用户：
 
@@ -239,6 +245,8 @@ cron / 手动执行 npm run send:scheduled
 后台：
 
 - `GET /api/admin/overview`
+- `GET /api/admin/rated-articles`
+- `GET /api/admin/source-config`
 - `GET /api/admin/send-records`
 - `GET /api/admin/send-records/:runId`
 - `POST /api/admin/resend`
@@ -281,6 +289,9 @@ cron / 手动执行 npm run send:scheduled
 - [第 5 轮开发记录](docs/history/CHAT-5.md)
 - [第 6 轮开发记录](docs/history/CHAT-6.md)
 - [第 7 轮开发记录](docs/history/CHAT-7.md)
+- [第 8 轮开发记录](docs/history/CHAT-8.md)
+- [第 9 轮开发记录](docs/history/CHAT-9.md)
+- [第 10 轮开发记录](docs/history/CHAT-10.md)
 
 ## 当前注意事项
 

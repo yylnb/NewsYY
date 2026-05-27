@@ -78,11 +78,14 @@
 
 - 增加页面 Intro（Control Room 文案 + backend 元信息卡片）。
 - 卡片顶部短线统一，指标卡数字使用 display 字体提升气质。
-- 仍保持信息密度（overview / health / recent / failures / detail），但层级更稳。
+- 仍保持信息密度（overview / health / sources / rated articles / send records / detail），但层级更稳。
+- 后台增加固定锚点导航，避免信息变多后只能长距离滚动查找。
+- 发送记录改为“选中某次发送 -> 对应失败日志 -> 记录详情与手动重发”的同一区域工作流，避免最近发送、失败日志和详情割裂。
 
 ## 4. 组件语言（可复用）
 
 - 导航：`site-nav` + `brand-lockup` + `env-chip`
+- 普通用户页面导航统一为「发送台 / 偏好设置 / 发送记录」；`/admin` 保留地址和令牌鉴权，但不在普通导航里显式暴露。
 - 玻璃面板：`glass-panel`（与 `.panel` 同样式基底）
 - 分段按钮：`segmented-grid` + `segment-button`（替代 `<select>`，更 user-friendly）
 - 卡片装饰：顶部短线（`::before`）+ 章戳（outcome stamp）

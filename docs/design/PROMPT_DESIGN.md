@@ -170,6 +170,7 @@ DeepSeek 写作 prompt 才是偏好表达的主要位置。
   - 显式告诉模型当前栏目对应的关注关键词和全局排除关键词
   - 显式告诉模型内容风格
   - 显式告诉模型每个栏目必须输出与输入素材同数量的 items，且每个来源 URL 只能出现一次
+  - 晨报条目标题优先使用 Article Source Hub 评分阶段生成的 `aiTitle`；原始公众号/RSS 标题保留为 `originalTitle`，用于后台溯源，不直接覆盖
   - AI 偏好摘要只用于写作阶段的排序/表述参考，不进入外部搜索 query
   - 保持稳定 JSON schema，允许 sections 按用户主题变化
 

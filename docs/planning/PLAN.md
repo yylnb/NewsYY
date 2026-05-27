@@ -234,6 +234,7 @@
 - 验证登录：`POST /api/auth/verify-code`
 - 当前用户：`GET /api/me`
 - 前端首页已增加登录面板；mock 模式下验证码会直接返回，方便本地验证。
+- 验证码邮件优先使用 `VERIFY_EMAIL_FROM`，未配置时回退旧的 `EMAIL_FROM`。
 
 ### 阶段 4.2：用户订阅状态
 
@@ -252,6 +253,7 @@
 
 - 用户表字段 `subscriptionStatus` 使用 `active` / `paused`。
 - 登录用户手动发送前会检查订阅状态。
+- 普通 `/history` 和 `/api/send-records*` 必须使用普通用户会话，只展示当前 `userId` 绑定的发送记录；未绑定旧记录只在后台可见。
 - 定时脚本只选择 `active` 用户，并按用户 `scheduledSendTime` 判断是否到点；没有 active 用户时直接结束，不再给固定测试邮箱发送。
 - 邮件模板支持退订链接，访问 `/api/unsubscribe?token=...` 后会把用户状态改为 `paused`。
 
@@ -319,7 +321,7 @@
 ## 第 6 版：产品化与运营
 
 目标：提升稳定性、可观测性和长期运营能力。
-开发状态：已开始。当前先实现一个不依赖新数据库迁移的最小运营后台，直接复用已有 `User` 与 `SendRecord` 数据：通过独立管理员令牌查看概览指标、环境健康检查、最近发送记录、失败日志，并支持基于历史记录手动重发指定晨报。
+开发状态：已落地并继续增强。当前运营后台不依赖主项目新数据库迁移，直接复用已有 `User` 与 `SendRecord` 数据，并通过 Article Source Hub 只读接口查看已评分文章：通过独立管理员令牌查看概览指标、环境健康检查、来源配置、最近发送记录、对应失败日志、已评分文章评分，并支持基于历史记录手动重发指定晨报。
 
 ### 阶段 6.1：后台管理
 
@@ -339,6 +341,8 @@
 
 - 后台页面：`/admin`
 - 管理接口：`GET /api/admin/overview`
+- 已评分文章：`GET /api/admin/rated-articles`
+- 来源配置：`GET /api/admin/source-config`、`POST /api/admin/source-config`
 - 管理记录列表：`GET /api/admin/send-records`
 - 管理记录详情：`GET /api/admin/send-records/:runId`
 - 手动重发：`POST /api/admin/resend`
@@ -346,19 +350,23 @@
 当前策略：
 
 - 管理后台使用 `.env` 中的 `ADMIN_API_TOKEN` 作为独立管理员令牌，不复用普通用户登录态。
+- `/admin` 地址保留，但不再出现在普通用户顶部导航里；普通页面导航统一为“发送台 / 偏好设置 / 发送记录”。
 - 后台概览直接聚合现有 `User` 与 `SendRecord`，不新增 Prisma 迁移，降低上线阻力。
 - 失败日志先按 `SendRecord.status=failed` 与 `errorCode` 聚合，优先解决“能看见、能定位、能重发”。
+- 已评分文章通过主后端代理 Article Source Hub，前端不直接持有 Hub API key；页面只读展示总分和维度分，不提供修改评分入口。
 - 手动重发优先复用历史记录里已保存的 `briefJson`，不重新触发搜索与生成，避免把运营补救操作再次暴露给外部搜索与模型波动。
+- 晨报发送和后台重发优先使用 `BRIEF_EMAIL_FROM`，未配置时回退旧的 `EMAIL_FROM`。
 - 如果该记录绑定的用户当前已暂停订阅，后台拒绝手动重发，避免运营操作绕过用户退订状态。
 
 ### 阶段 6.2：质量优化
 
 任务：
 
-- 增加新闻去重。
-- 增加来源可信度排序。
-- 增加内容长度控制。
-- 增加敏感内容和幻觉检查。
+- 已完成 DeepSeek 四维评分：重要性 30%、时效性 30%、可读性 15%、可信度 25%。
+- 已完成 Article Source Hub `aiTitle` 独立存储，晨报条目标题优先使用 AI 编辑标题，原始标题保留用于后台溯源。
+- 继续增加新闻去重。
+- 继续增加内容长度控制。
+- 继续增加敏感内容和幻觉检查。
 
 验收标准：
 
@@ -370,8 +378,7 @@
 
 下一步优先处理：
 
-1. 确认主项目 `.env` 中的 `DATABASE_URL` 指向安全开发库后，执行 `npm.cmd run db:migrate`，应用 `scheduledSendTime` 迁移。
-2. 启动前后端，在 `/preferences` 验证晨报发送时间保存、刷新恢复，并确认手动发送不受该时间影响。
-3. 在安全测试收件人上执行 `npm.cmd run send:scheduled`，验证到点用户发送、未到点用户返回 `skipped/not_due`、今天已发送用户返回 `skipped/already_sent`。
-4. 在 Linux 云服务器上用 PM2/systemd 托管前端、主后端和 Article Source Hub，并用 cron 配置 `collect:sources` 与 `send:scheduled`。
-5. 第 6.2 质量优化继续从“新闻去重”和“来源可信度排序”开始。
+1. 重新运行 Article Source Hub 评分任务，让旧文章补齐 `scoreCredibility` 和 `aiTitle`。
+2. 在 `/admin` 验证已评分文章的总得分、四维评分、AI 标题和原标题展示。
+3. 执行一次安全测试晨报，确认条目标题来自 `aiTitle`，来源链接仍指向原文。
+4. 第 6.2 质量优化继续从“新闻去重”“内容长度控制”和“敏感内容检查”推进。

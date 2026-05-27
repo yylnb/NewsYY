@@ -58,6 +58,12 @@ sendBrief()
 
 登录用户点击按钮后调用。后端会使用当前会话对应的用户邮箱完成检索、生成、渲染和发送整条链路。
 
+请求头：
+
+```http
+Authorization: Bearer <user-session-token>
+```
+
 请求体：
 
 ```json
@@ -107,6 +113,25 @@ sendBrief()
   "errorCode": "DEEPSEEK_INVALID_JSON",
   "message": "DeepSeek 返回内容不是合法 JSON"
 }
+```
+
+### 当前用户发送记录
+
+接口名称：
+
+```text
+GET /api/send-records
+GET /api/send-records/:runId
+```
+
+用途：
+
+登录用户查看自己的发送记录。普通历史接口必须携带普通用户会话 token，只返回当前 `userId` 绑定的记录；未绑定旧记录和其他用户记录不会返回。运营查看全量记录必须走 `/api/admin/send-records*` 并使用 `ADMIN_API_TOKEN`。
+
+请求头：
+
+```http
+Authorization: Bearer <user-session-token>
 ```
 
 状态枚举：
@@ -344,6 +369,22 @@ type DailyBriefItem = {
 | `send` | `sending` | 正在发送 |
 | 完成 | `sent` | 发送成功 |
 | 失败 | `failed` | 发送失败 |
+
+## 当前管理员接口
+
+管理员接口使用 `ADMIN_API_TOKEN` 作为 Bearer token，不复用普通用户登录态。
+
+```text
+GET /api/admin/overview
+GET /api/admin/source-config
+POST /api/admin/source-config
+GET /api/admin/rated-articles?sourceId=...&sortBy=assessedAt&limit=50
+GET /api/admin/send-records
+GET /api/admin/send-records/:runId
+POST /api/admin/resend
+```
+
+`/api/admin/rated-articles` 通过主后端代理 Article Source Hub，返回来源列表和已评分文章列表。已评分文章只读展示 `qualityScore`、`scoreImportance`、`scoreTimeliness`、`scoreAccessibility`、`scoreCredibility`，支持按来源筛选，并支持 `sortBy=assessedAt` 或 `sortBy=publishedAt`。文章 `title` 优先使用 Article Source Hub 的 `aiTitle`，`originalTitle` 保留原始公众号/RSS 标题用于溯源。
 
 ## 当前偏好接口
 

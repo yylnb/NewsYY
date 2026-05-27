@@ -81,7 +81,10 @@ POST /api/collect/run
 GET /api/articles/search?keyword=OpenAI&since=24h&limit=20
 GET /api/articles/by-tag?tag=OpenAI&since=24h&limit=20
 GET /api/articles/by-theme?themeKey=ai&since=24h&limit=20
+GET /api/articles/rated?sourceId=...&sortBy=assessedAt&limit=50
 ```
+
+`/api/articles/rated` 是后台运维只读接口，用于查看已经完成 DeepSeek 评分的文章。它只返回 `assessmentStatus=success` 且总分、重要性、时效性、可读性和可信度分数齐全的文章；`sortBy` 支持 `assessedAt` 和 `publishedAt`。
 
 当 `ARTICLE_HUB_API_KEY` 存在时，`/api/*` 接口需要：
 
@@ -213,6 +216,8 @@ npm run send:with-collect
 这个脚本会先请求 `ARTICLE_SOURCE_HUB_BASE_URL/api/collect/run`，等待 Hub 完成采集、去重、评分和打标，再执行现有 `send:scheduled` 流程。它要求 Article Source Hub 服务已经在 `3200` 或配置的地址运行。由于它会继续进入发信判断，不建议作为生产 cron 主入口。
 
 来源运营配置可以在 NewsYY-v2 的 `config/source-config.json` 维护，也可以在 `/admin` 页面编辑。保存时主后端会请求 Article Source Hub 的 `/api/source-config`，把公众号账号同步为 WeChat Source，把关键词同步为规则标签；定向网址只在 NewsYY-v2 搜索阶段使用，不写入 Hub。
+
+`/admin` 也可以通过主后端代理查看 Article Source Hub 中已评分文章的总分和维度分，并按来源、评分时间或发布时间筛选排序。这个入口不提供修改评分能力。
 
 至少备份：
 
