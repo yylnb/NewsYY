@@ -264,10 +264,15 @@ export async function listCandidateArticles(input: {
 export async function listRatedArticles(input: {
   sourceId?: string;
   sourceType?: string;
+  sortBy?: string;
   limit?: number;
 }): Promise<RatedArticleItem[]> {
   const prisma = getPrismaClient();
   const limit = clampLimit(input.limit ?? 50);
+  const orderBy =
+    input.sortBy === "publishedAt"
+      ? [{ publishedAt: "desc" as const }, { assessedAt: "desc" as const }, { collectedAt: "desc" as const }]
+      : [{ assessedAt: "desc" as const }, { publishedAt: "desc" as const }, { collectedAt: "desc" as const }];
   const articles = await prisma.article.findMany({
     where: {
       ...(input.sourceId ? { sourceId: input.sourceId } : {}),
@@ -286,7 +291,7 @@ export async function listRatedArticles(input: {
         },
       },
     },
-    orderBy: [{ assessedAt: "desc" }, { collectedAt: "desc" }],
+    orderBy,
     take: limit,
   });
 

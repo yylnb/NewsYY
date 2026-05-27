@@ -123,6 +123,7 @@ export function createApp() {
     const items = await listRatedArticles({
       sourceId: context.req.query("sourceId")?.trim(),
       sourceType: context.req.query("sourceType")?.trim(),
+      sortBy: context.req.query("sortBy")?.trim(),
       limit: Number(context.req.query("limit") ?? "50"),
     });
 

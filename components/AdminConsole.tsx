@@ -32,6 +32,8 @@ type WebsiteSourceDraftRow = {
   priority: string;
 };
 
+type RatedArticleSortBy = "assessedAt" | "publishedAt";
+
 export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [adminToken, setAdminToken] = useState("");
   const [draftToken, setDraftToken] = useState("");
@@ -52,6 +54,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [ratedArticleSources, setRatedArticleSources] = useState<AdminRatedArticleSource[]>([]);
   const [ratedArticles, setRatedArticles] = useState<AdminRatedArticle[]>([]);
   const [selectedRatedSourceId, setSelectedRatedSourceId] = useState("");
+  const [ratedArticleSortBy, setRatedArticleSortBy] = useState<RatedArticleSortBy>("assessedAt");
   const [ratedArticlesStatus, setRatedArticlesStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [ratedArticlesMessage, setRatedArticlesMessage] = useState("加载后台后可查看 Article Source Hub 中已评分文章。");
 
@@ -73,6 +76,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
     return `${failure.errorCode} · ${failure.count} 次`;
   }, [overview]);
+  const selectedFailure = selectedSummary?.status === "failed" ? selectedSummary : null;
 
   useEffect(() => {
     const storedToken = window.localStorage.getItem("newsyy.adminToken") ?? "";
@@ -187,6 +191,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
         const search = new URLSearchParams({
           limit: "50",
+          sortBy: ratedArticleSortBy,
         });
 
         if (selectedRatedSourceId) {
@@ -227,7 +232,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     return () => {
       cancelled = true;
     };
-  }, [adminToken, apiBaseUrl, selectedRatedSourceId]);
+  }, [adminToken, apiBaseUrl, ratedArticleSortBy, selectedRatedSourceId]);
 
   useEffect(() => {
     if (!adminToken || !selectedSummary) {
@@ -304,6 +309,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     setRatedArticleSources([]);
     setRatedArticles([]);
     setSelectedRatedSourceId("");
+    setRatedArticleSortBy("assessedAt");
     setRatedArticlesStatus("idle");
     setRatedArticlesMessage("加载后台后可查看 Article Source Hub 中已评分文章。");
     setPageStatus("idle");
@@ -509,8 +515,17 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         </section>
       ) : null}
 
+      <nav className="admin-anchor-nav glass-panel" aria-label="管理后台快速导航">
+        <a href="#admin-access">入口</a>
+        <a href="#admin-sources">来源池</a>
+        <a href="#admin-overview">概览</a>
+        <a href="#admin-health">健康</a>
+        <a href="#admin-rated">已评分文章</a>
+        <a href="#admin-records">发送记录</a>
+      </nav>
+
       <main className="admin-page-stack">
-        <section className="panel stack-md admin-access-panel">
+        <section className="panel stack-md admin-access-panel" id="admin-access">
             <div className="stack-sm">
               <p className="meta-text">Access Control</p>
               <h1 className="section-title">后台入口</h1>
@@ -544,7 +559,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
             </form>
         </section>
 
-        <section className="panel stack-md source-config-panel">
+        <section className="panel stack-md source-config-panel" id="admin-sources">
             <div className="admin-section-toolbar">
               <div className="stack-sm">
                 <p className="meta-text">Source Pools</p>
@@ -660,7 +675,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
         {overview ? (
           <>
-            <section className="panel stack-md">
+            <section className="panel stack-md" id="admin-overview">
                 <div className="stack-sm">
                   <p className="meta-text">Overview</p>
                   <h2 className="section-title">运营概览</h2>
@@ -685,7 +700,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 </div>
             </section>
 
-            <section className="panel stack-md">
+            <section className="panel stack-md" id="admin-health">
                 <div className="stack-sm">
                   <p className="meta-text">Health</p>
                   <h2 className="section-title">环境健康检查</h2>
@@ -703,7 +718,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 </div>
             </section>
 
-            <section className="panel stack-md">
+            <section className="panel stack-md" id="admin-failures">
                 <div className="stack-sm">
                   <p className="meta-text">Failure Patterns</p>
                   <h2 className="section-title">高频失败原因</h2>
@@ -732,30 +747,45 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           </>
         ) : null}
 
-        <section className="panel stack-md rated-articles-panel">
+        <section className="panel stack-md rated-articles-panel" id="admin-rated">
           <div className="admin-section-toolbar">
             <div className="stack-sm">
               <p className="meta-text">Article Scores</p>
               <h2 className="section-title">已评分文章</h2>
               <p className="body-copy">只读查看 Article Source Hub 的评分结果，按来源筛选最近完成评分的文章。</p>
             </div>
-            <label className="stack-sm rated-source-filter" htmlFor="rated-source-filter">
-              <span className="field-label">来源筛选</span>
-              <select
-                id="rated-source-filter"
-                className="text-input"
-                value={selectedRatedSourceId}
-                onChange={(event) => setSelectedRatedSourceId(event.target.value)}
-                disabled={!adminToken || ratedArticlesStatus === "loading"}
-              >
-                <option value="">全部来源</option>
-                {ratedArticleSources.map((source) => (
-                  <option key={source.id} value={source.id}>
-                    {source.name}（{source.type}）
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="rated-article-controls">
+              <label className="stack-sm rated-source-filter" htmlFor="rated-source-filter">
+                <span className="field-label">来源筛选</span>
+                <select
+                  id="rated-source-filter"
+                  className="text-input"
+                  value={selectedRatedSourceId}
+                  onChange={(event) => setSelectedRatedSourceId(event.target.value)}
+                  disabled={!adminToken || ratedArticlesStatus === "loading"}
+                >
+                  <option value="">全部来源</option>
+                  {ratedArticleSources.map((source) => (
+                    <option key={source.id} value={source.id}>
+                      {source.name}（{source.type}）
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="stack-sm rated-source-filter" htmlFor="rated-sort-filter">
+                <span className="field-label">排序</span>
+                <select
+                  id="rated-sort-filter"
+                  className="text-input"
+                  value={ratedArticleSortBy}
+                  onChange={(event) => setRatedArticleSortBy(event.target.value as RatedArticleSortBy)}
+                  disabled={!adminToken || ratedArticlesStatus === "loading"}
+                >
+                  <option value="assessedAt">按评分时间</option>
+                  <option value="publishedAt">按发布时间</option>
+                </select>
+              </label>
+            </div>
           </div>
 
           <p className="helper-text" data-status={ratedArticlesStatus === "failed" ? "error" : "idle"}>
@@ -810,16 +840,17 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           )}
         </section>
 
-        <section className="panel stack-md">
+        <section className="panel stack-md send-record-workspace" id="admin-records">
           <div className="admin-section-toolbar">
             <div className="stack-sm">
               <p className="meta-text">Runs</p>
               <h2 className="section-title">发送记录</h2>
+              <p className="body-copy">选择某次发送后，右侧会同步展示对应失败日志、记录详情和手动重发入口。</p>
             </div>
           </div>
 
-          <div className="admin-record-grid">
-            <section className="stack-md">
+          <div className="send-record-flow-grid">
+            <section className="stack-md send-record-list-panel">
               <div className="admin-section-toolbar">
                 <h3 className="section-title">最近发送</h3>
                 <span className="status-pill" data-status="pending">{recentRecords.length} 条</span>
@@ -829,7 +860,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                   <button
                     key={record.runId}
                     type="button"
-                    className="history-row state-transition"
+                    className="history-row send-record-row state-transition"
                     data-active={record.runId === selectedSummary?.runId}
                     onClick={() => setSelectedRunId(record.runId)}
                   >
@@ -839,161 +870,146 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                     <span>
                       <strong>{record.recipientEmail}</strong>
                       <span className="meta-text">{formatDateTime(record.requestedAt)}</span>
+                      {record.errorCode ? <span className="send-record-error-line">{record.errorCode}</span> : null}
                     </span>
                   </button>
                 ))}
+                {!recentRecords.length ? (
+                  <div className="status-message" data-status="warning">
+                    暂无发送记录。
+                  </div>
+                ) : null}
               </div>
             </section>
 
-            <section className="stack-md">
-              <div className="admin-section-toolbar">
-                <h3 className="section-title">失败日志</h3>
-                <span className="status-pill" data-status={failedRecords.length ? "failed" : "sent"}>{failedRecords.length} 条</span>
+            <section className="stack-md admin-detail-panel">
+              <div className="stack-sm">
+                <p className="meta-text">Selected Run</p>
+                <h3 className="section-title">失败日志与记录详情</h3>
               </div>
-              <div className="admin-list">
-                {failedRecords.length ? (
-                  failedRecords.map((record) => (
+
+              {selectedSummary ? (
+                <div className="stack-md">
+                  <div className="record-hero">
+                    <span className="status-pill" data-status={selectedSummary.status}>
+                      {selectedSummary.status}
+                    </span>
+                    <div>
+                      <strong>{selectedSummary.recipientEmail}</strong>
+                      <span className="meta-text">{selectedSummary.runId}</span>
+                    </div>
                     <button
-                      key={record.runId}
+                      className="primary-button state-transition"
                       type="button"
-                      className="history-row state-transition"
-                      data-active={record.runId === selectedSummary?.runId}
-                      onClick={() => setSelectedRunId(record.runId)}
+                      onClick={handleResend}
+                      disabled={resendStatus === "loading" || detailStatus === "loading"}
                     >
-                      <span className="status-pill" data-status="failed">
-                        {record.errorCode ?? "FAILED"}
-                      </span>
-                      <span>
-                        <strong>{record.recipientEmail}</strong>
-                        <span className="meta-text">{record.errorMessage ?? "无错误说明"}</span>
-                      </span>
+                      {resendStatus === "loading" ? "正在重发" : "重发"}
                     </button>
-                  ))
-                ) : (
-                  <div className="status-message" data-status="success">
-                    目前没有失败日志。
                   </div>
-                )}
-              </div>
-            </section>
-          </div>
-        </section>
 
-        <section className="panel stack-md admin-detail-panel">
-          <div className="stack-sm">
-            <p className="meta-text">Record Detail</p>
-            <h2 className="section-title">记录详情与手动重发</h2>
-          </div>
-
-          {selectedSummary ? (
-            <div className="stack-md">
-              <div className="record-hero">
-                <span className="status-pill" data-status={selectedSummary.status}>
-                  {selectedSummary.status}
-                </span>
-                <div>
-                  <strong>{selectedSummary.recipientEmail}</strong>
-                  <span className="meta-text">{selectedSummary.runId}</span>
-                </div>
-                <button
-                  className="primary-button state-transition"
-                  type="button"
-                  onClick={handleResend}
-                  disabled={resendStatus === "loading" || detailStatus === "loading"}
-                >
-                  {resendStatus === "loading" ? "正在重发" : "重发"}
-                </button>
-              </div>
-
-              <div className="detail-grid">
-                <Detail label="Run ID" value={selectedSummary.runId} />
-                <Detail label="状态" value={selectedSummary.status} />
-                <Detail label="收件邮箱" value={selectedSummary.recipientEmail} />
-                <Detail label="用户 ID" value={selectedSummary.userId ?? "未绑定"} />
-                <Detail label="请求时间" value={formatDateTime(selectedSummary.requestedAt)} />
-                <Detail label="完成时间" value={formatDateTime(selectedSummary.completedAt)} />
-                <Detail label="邮件 ID" value={selectedSummary.emailId ?? "未发送"} />
-                <Detail label="失败阶段" value={selectedSummary.failedStep ?? "无"} />
-              </div>
-
-              {selectedSummary.errorMessage ? (
-                <div className="status-message" data-status="error">
-                  {selectedSummary.errorCode ?? "UNKNOWN_ERROR"}：{selectedSummary.errorMessage}
-                </div>
-              ) : null}
-
-              {resendMessage ? (
-                <p className="helper-text" data-status={resendStatus === "failed" ? "error" : "idle"}>
-                  {resendMessage}
-                </p>
-              ) : null}
-
-              {selectedRecord?.searchMeta?.length ? (
-                <section className="stack-sm">
-                  <h3 className="section-title">搜索质量</h3>
-                  <div className="metrics-grid">
-                    {selectedRecord.searchMeta.map((meta, index) => (
-                      <div className="metric-card" key={`${meta.provider}-${index}`}>
-                        <span>{meta.provider}</span>
-                        <strong>{meta.freshCount}</strong>
-                        <p>
-                          查询 {meta.requestedQueries} 次，原始 {meta.rawCount} 条，明确新鲜 {meta.freshCount} 条，推断新鲜 {meta.inferredFreshCount} 条，旧闻丢弃 {meta.staleDropped} 条，无日期丢弃 {meta.undatedDropped} 条，最终 {meta.dedupedCount} 条
-                        </p>
+                  <section className="record-failure-panel">
+                    <div>
+                      <p className="meta-text">Failure Log</p>
+                      <h4>{selectedFailure ? "本次发送失败" : "本次发送无失败日志"}</h4>
+                    </div>
+                    {selectedFailure ? (
+                      <div className="status-message" data-status="error">
+                        <strong>{selectedFailure.errorCode ?? "UNKNOWN_ERROR"}</strong>
+                        <span>{selectedFailure.errorMessage ?? "无错误说明"}</span>
                       </div>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
+                    ) : (
+                      <div className="status-message" data-status="success">
+                        当前选中的发送记录没有失败日志。
+                      </div>
+                    )}
+                  </section>
 
-              {selectedRecord?.brief ? (
-                <article className="stack-md admin-brief-preview">
-                  <div className="stack-sm">
-                    <h3 className="section-title">{selectedRecord.brief.title}</h3>
-                    <p className="body-copy">{selectedRecord.brief.openingSummary}</p>
-                  </div>
-
-                  <div className="preview-grid">
-                    {selectedRecord.brief.sections.map((section) => (
-                      <section key={section.key} className="preview-column stack-md">
-                        <span className="category-label" data-category={section.key}>
-                          {section.title}
-                        </span>
-                        <ol className="preview-list">
-                          {section.items.map((item) => (
-                            <li key={`${section.key}-${item.title}`} className="stack-sm">
-                              <div>
-                                <p className="preview-item-title">{item.title}</p>
-                                <p className="preview-item-summary">{item.summary}</p>
-                                <p className="helper-text">{item.whyItMatters}</p>
-                                <OptionalItemNote label="影响" value={item.impact} />
-                                <OptionalItemNote label="主编判断" value={item.editorView} />
-                                <OptionalItemNote label="后续观察" value={item.futureWatch} />
-                              </div>
-                              <a href={item.sourceUrl} target="_blank" rel="noreferrer">
-                                {item.sourceName ?? "查看来源"}
-                              </a>
-                            </li>
-                          ))}
-                        </ol>
-                      </section>
-                    ))}
+                  <div className="detail-grid">
+                    <Detail label="Run ID" value={selectedSummary.runId} />
+                    <Detail label="状态" value={selectedSummary.status} />
+                    <Detail label="收件邮箱" value={selectedSummary.recipientEmail} />
+                    <Detail label="用户 ID" value={selectedSummary.userId ?? "未绑定"} />
+                    <Detail label="请求时间" value={formatDateTime(selectedSummary.requestedAt)} />
+                    <Detail label="完成时间" value={formatDateTime(selectedSummary.completedAt)} />
+                    <Detail label="邮件 ID" value={selectedSummary.emailId ?? "未发送"} />
+                    <Detail label="失败阶段" value={selectedSummary.failedStep ?? "无"} />
                   </div>
 
-                  <div className="status-message" data-status="success">
-                    今日重点：{selectedRecord.brief.finalTakeaway}
-                  </div>
-                </article>
+                  {resendMessage ? (
+                    <p className="helper-text" data-status={resendStatus === "failed" ? "error" : "idle"}>
+                      {resendMessage}
+                    </p>
+                  ) : null}
+
+                  {selectedRecord?.searchMeta?.length ? (
+                    <section className="stack-sm">
+                      <h3 className="section-title">搜索质量</h3>
+                      <div className="metrics-grid">
+                        {selectedRecord.searchMeta.map((meta, index) => (
+                          <div className="metric-card" key={`${meta.provider}-${index}`}>
+                            <span>{meta.provider}</span>
+                            <strong>{meta.freshCount}</strong>
+                            <p>
+                              查询 {meta.requestedQueries} 次，原始 {meta.rawCount} 条，明确新鲜 {meta.freshCount} 条，推断新鲜 {meta.inferredFreshCount} 条，旧闻丢弃 {meta.staleDropped} 条，无日期丢弃 {meta.undatedDropped} 条，最终 {meta.dedupedCount} 条
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  ) : null}
+
+                  {selectedRecord?.brief ? (
+                    <article className="stack-md admin-brief-preview">
+                      <div className="stack-sm">
+                        <h3 className="section-title">{selectedRecord.brief.title}</h3>
+                        <p className="body-copy">{selectedRecord.brief.openingSummary}</p>
+                      </div>
+
+                      <div className="preview-grid">
+                        {selectedRecord.brief.sections.map((section) => (
+                          <section key={section.key} className="preview-column stack-md">
+                            <span className="category-label" data-category={section.key}>
+                              {section.title}
+                            </span>
+                            <ol className="preview-list">
+                              {section.items.map((item) => (
+                                <li key={`${section.key}-${item.title}`} className="stack-sm">
+                                  <div>
+                                    <p className="preview-item-title">{item.title}</p>
+                                    <p className="preview-item-summary">{item.summary}</p>
+                                    <p className="helper-text">{item.whyItMatters}</p>
+                                    <OptionalItemNote label="影响" value={item.impact} />
+                                    <OptionalItemNote label="主编判断" value={item.editorView} />
+                                    <OptionalItemNote label="后续观察" value={item.futureWatch} />
+                                  </div>
+                                  <a href={item.sourceUrl} target="_blank" rel="noreferrer">
+                                    {item.sourceName ?? "查看来源"}
+                                  </a>
+                                </li>
+                              ))}
+                            </ol>
+                          </section>
+                        ))}
+                      </div>
+
+                      <div className="status-message" data-status="success">
+                        今日重点：{selectedRecord.brief.finalTakeaway}
+                      </div>
+                    </article>
+                  ) : (
+                    <div className="status-message" data-status={detailStatus === "failed" ? "error" : "warning"}>
+                      {detailStatus === "failed" ? "记录详情加载失败。" : "这条记录没有可预览的晨报正文。"}
+                    </div>
+                  )}
+                </div>
               ) : (
-                <div className="status-message" data-status={detailStatus === "failed" ? "error" : "warning"}>
-                  {detailStatus === "failed" ? "记录详情加载失败。" : "这条记录没有可预览的晨报正文。"}
+                <div className="status-message" data-status="warning">
+                  先加载后台数据，再选择一条发送记录。
                 </div>
               )}
-            </div>
-          ) : (
-            <div className="status-message" data-status="warning">
-              先加载后台数据，再选择一条发送记录。
-            </div>
-          )}
+            </section>
+          </div>
         </section>
       </main>
     </div>

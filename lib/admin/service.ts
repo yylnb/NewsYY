@@ -269,6 +269,7 @@ export async function updateAdminSourceConfiguration(input: unknown): Promise<{
 export async function listAdminRatedArticles(input?: {
   sourceId?: string;
   sourceType?: string;
+  sortBy?: string;
   limit?: number;
 }): Promise<{
   sources: AdminRatedArticleSource[];
@@ -285,6 +286,7 @@ export async function listAdminRatedArticles(input?: {
     requestArticleHubList(baseUrl, "/api/articles/rated", {
       sourceId: input?.sourceId,
       sourceType: input?.sourceType,
+      sortBy: input?.sortBy === "publishedAt" ? "publishedAt" : "assessedAt",
       limit: String(input?.limit ?? 50),
     }),
   ]);

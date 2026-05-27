@@ -236,6 +236,7 @@ export function createBackendServer() {
           const result = await listAdminRatedArticles({
             sourceId: requestUrl.searchParams.get("sourceId") ?? undefined,
             sourceType: requestUrl.searchParams.get("sourceType") ?? undefined,
+            sortBy: requestUrl.searchParams.get("sortBy") ?? undefined,
             limit: Number.isFinite(limit) ? limit : 50,
           });
 

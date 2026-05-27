@@ -1120,6 +1120,43 @@ a.secondary-button:hover {
   margin-bottom: var(--space-6);
 }
 
+.admin-anchor-nav {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+  overflow-x: auto;
+  padding: var(--space-2);
+  position: sticky;
+  top: var(--space-3);
+  z-index: 20;
+}
+
+.admin-anchor-nav a {
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  flex: 0 0 auto;
+  font-size: 0.82rem;
+  font-weight: 800;
+  padding: 0.55rem 0.8rem;
+  text-decoration: none;
+}
+
+.admin-anchor-nav a:hover {
+  background: rgb(122 31 45 / 0.10);
+  color: var(--color-danger);
+}
+
+#admin-access,
+#admin-sources,
+#admin-overview,
+#admin-health,
+#admin-failures,
+#admin-rated,
+#admin-records {
+  scroll-margin-top: 6rem;
+}
+
 .status-tile {
   background: rgb(255 249 238 / 0.72);
   border: 1px solid var(--border-subtle);
@@ -1301,6 +1338,45 @@ a.secondary-button:hover {
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
 }
 
+.send-record-flow-grid {
+  align-items: start;
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(18rem, 0.42fr) minmax(0, 1fr);
+}
+
+.send-record-list-panel {
+  background: rgb(255 249 238 / 0.42);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+
+.send-record-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  position: relative;
+}
+
+.send-record-row[data-active="true"]::after {
+  background: rgb(122 31 45 / 0.72);
+  border-radius: var(--radius-pill);
+  bottom: var(--space-2);
+  content: "";
+  position: absolute;
+  right: var(--space-2);
+  top: var(--space-2);
+  width: 3px;
+}
+
+.send-record-error-line {
+  color: var(--color-danger);
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 800;
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
 .history-row {
   align-items: center;
   background: rgb(255 249 238 / 0.68);
@@ -1416,6 +1492,13 @@ a.secondary-button:hover {
   min-width: min(100%, 18rem);
 }
 
+.rated-article-controls {
+  align-items: end;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(2, minmax(10rem, 1fr));
+}
+
 .rated-article-list {
   display: grid;
   gap: var(--space-3);
@@ -1507,6 +1590,38 @@ a.secondary-button:hover {
 
 .admin-detail-panel {
   align-self: start;
+}
+
+.send-record-workspace .admin-detail-panel {
+  background: rgb(255 249 238 / 0.42);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.record-failure-panel {
+  background: rgb(255 255 255 / 0.45);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.record-failure-panel h4 {
+  color: var(--text-primary);
+  font-size: 1rem;
+  margin: 0;
+}
+
+.record-failure-panel .status-message {
+  margin: 0;
+}
+
+.record-failure-panel .status-message strong,
+.record-failure-panel .status-message span {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .record-hero {
@@ -1603,6 +1718,10 @@ a.secondary-button:hover {
   .segmented-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .send-record-flow-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (min-width: 768px) {
@@ -1687,6 +1806,7 @@ a.secondary-button:hover {
 
   .rated-article-card,
   .rated-article-heading,
+  .rated-article-controls,
   .rated-score-column {
     grid-template-columns: 1fr;
   }
