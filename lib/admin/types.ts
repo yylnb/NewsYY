@@ -56,6 +56,7 @@ export type AdminRatedArticle = {
   id: string;
   sourceId: string;
   title: string;
+  originalTitle: string | null;
   url: string;
   sourceName: string;
   sourceType: string;

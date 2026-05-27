@@ -94,6 +94,7 @@ function normalizeArticleSourceHubItem(item: ArticleSourceHubItem): SearchResult
 
   return {
     title,
+    originalTitle: readString(item, ["originalTitle"]),
     url,
     snippet: snippet || title,
     sourceName: readString(item, ["sourceName"]),
@@ -121,6 +122,7 @@ function normalizeArticleCandidateItem(item: ArticleSourceHubItem): ArticleCandi
   return {
     ...base,
     id,
+    aiTitle: readString(item, ["aiTitle"]),
     aiSummary: readString(item, ["aiSummary"]),
     primaryThemeKey,
     tags: Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === "string") : [],

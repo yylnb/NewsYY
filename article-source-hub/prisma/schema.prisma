@@ -49,6 +49,7 @@ model Article {
   language        String?
   freshnessStatus String       @default("unknown")
   qualityScore    Float?
+  aiTitle         String?
   aiSummary       String?      @db.Text
   primaryThemeKey String?
   scoreImportance Float?

@@ -44,6 +44,7 @@ export type NormalizedArticle = {
 
 export type ArticleSearchItem = {
   title: string;
+  originalTitle: string;
   url: string;
   snippet: string;
   sourceName: string;
@@ -56,6 +57,7 @@ export type ArticleSearchItem = {
 
 export type ArticleCandidateItem = ArticleSearchItem & {
   id: string;
+  aiTitle?: string;
   aiSummary?: string;
   primaryThemeKey: string;
   qualityScore: number;

@@ -405,6 +405,7 @@ function normalizeRatedArticle(item: unknown): AdminRatedArticle | null {
   const id = readString(record.id);
   const sourceId = readString(record.sourceId);
   const title = readString(record.title);
+  const originalTitle = readString(record.originalTitle);
   const url = readString(record.url);
   const sourceName = readString(record.sourceName);
   const sourceType = readString(record.sourceType);
@@ -422,6 +423,7 @@ function normalizeRatedArticle(item: unknown): AdminRatedArticle | null {
     id,
     sourceId,
     title,
+    originalTitle: originalTitle ?? null,
     url,
     sourceName,
     sourceType,

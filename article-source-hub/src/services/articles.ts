@@ -114,6 +114,7 @@ export async function searchArticles(input: {
       ...(input.sourceType ? { sourceType: input.sourceType } : {}),
       OR: [
         { title: { contains: keyword, mode: "insensitive" } },
+        { aiTitle: { contains: keyword, mode: "insensitive" } },
         { sourceName: { contains: keyword, mode: "insensitive" } },
         { summary: { contains: keyword, mode: "insensitive" } },
         { contentText: { contains: keyword, mode: "insensitive" } },
@@ -143,7 +144,8 @@ export async function searchArticles(input: {
   });
 
   return articles.map((article) => ({
-    title: article.title,
+    title: getDisplayTitle(article),
+    originalTitle: article.title,
     url: article.url,
     snippet: article.summary || article.contentText?.slice(0, 240) || article.title,
     sourceName: article.sourceName,
@@ -239,9 +241,11 @@ export async function listCandidateArticles(input: {
 
   return articles.map((article) => ({
     id: article.id,
-    title: article.title,
+    title: getDisplayTitle(article),
+    originalTitle: article.title,
     url: article.url,
     snippet: article.aiSummary || article.summary || article.contentText?.slice(0, 240) || article.title,
+    aiTitle: article.aiTitle ?? undefined,
     aiSummary: article.aiSummary ?? undefined,
     sourceName: article.sourceName,
     publishedAt: article.publishedAt?.toISOString(),
@@ -298,9 +302,11 @@ export async function listRatedArticles(input: {
   return articles.map((article) => ({
     id: article.id,
     sourceId: article.sourceId,
-    title: article.title,
+    title: getDisplayTitle(article),
+    originalTitle: article.title,
     url: article.url,
     snippet: article.aiSummary || article.summary || article.contentText?.slice(0, 240) || article.title,
+    aiTitle: article.aiTitle ?? undefined,
     aiSummary: article.aiSummary ?? undefined,
     sourceName: article.sourceName,
     publishedAt: article.publishedAt?.toISOString(),
@@ -319,6 +325,10 @@ export async function listRatedArticles(input: {
       .filter((name, index, names) => names.findIndex((candidate) => candidate.toLowerCase() === name.toLowerCase()) === index)
       .sort((left, right) => left.localeCompare(right)),
   }));
+}
+
+function getDisplayTitle(article: { title: string; aiTitle: string | null }) {
+  return article.aiTitle?.trim() || article.title;
 }
 
 function getAssessmentResetData(nextStatus: "pending" | "missing_content", currentStatus: string) {

@@ -10,6 +10,7 @@ import {
 } from "../config/topic-taxonomy.ts";
 
 type AssessmentPayload = {
+  aiTitle?: unknown;
   aiSummary?: unknown;
   primaryThemeKey?: unknown;
   tags?: unknown;
@@ -26,7 +27,7 @@ const QUALITY_SCORE_WEIGHTS = {
   accessibility: 0.15,
   credibility: 0.25,
 } as const;
-const ASSESSMENT_VERSION = "four-dimension-v1";
+const ASSESSMENT_VERSION = "four-dimension-title-v1";
 
 export type AssessmentResult = {
   checkedCount: number;
@@ -115,6 +116,7 @@ async function assessOneArticle(
     await prisma.article.update({
       where: { id: article.id },
       data: {
+        aiTitle: assessment.aiTitle,
         aiSummary: assessment.aiSummary,
         primaryThemeKey: assessment.primaryThemeKey,
         scoreImportance: assessment.importanceScore,
@@ -241,6 +243,7 @@ async function requestAssessmentWithRetry(
             messages: buildAssessmentMessages(article),
           }),
         ),
+        article.title,
       );
     } catch (error) {
       lastError = error;
@@ -326,6 +329,7 @@ ${body}
 
 输出 JSON schema：
 {
+  "aiTitle": "12到28个中文字符的事实型编辑标题。尽量不要照抄原始标题，不要标题党，不新增原文没有的信息",
   "aiSummary": "80字以内中文摘要",
   "primaryThemeKey": "必须是可选细主题 key 之一，不能是大类 key",
   "tags": ["5到20个中文或英文短标签。优先从该主题的标准关键词池选择；必要时再补充自由短标签。涉及 OpenAI 时优先输出标准 OpenAI；涉及巴塞罗那俱乐部时优先输出标准 巴萨"],
@@ -343,7 +347,7 @@ ${body}
   ];
 }
 
-function normalizeAssessment(value: unknown) {
+function normalizeAssessment(value: unknown, originalTitle: string) {
   if (!isRecord(value)) {
     throw new Error("Assessment JSON is not an object.");
   }
@@ -354,12 +358,14 @@ function normalizeAssessment(value: unknown) {
     throw new Error(`Invalid primaryThemeKey: ${primaryThemeKey || "missing"}`);
   }
 
+  const aiTitle = normalizeAiTitle(payload.aiTitle, originalTitle);
   const aiSummary = typeof payload.aiSummary === "string" ? payload.aiSummary.trim().slice(0, 500) : "";
   if (!aiSummary) {
     throw new Error("Assessment missing aiSummary.");
   }
 
   return {
+    aiTitle,
     aiSummary,
     tags: normalizeTags(payload.tags, primaryThemeKey),
     primaryThemeKey,
@@ -368,6 +374,11 @@ function normalizeAssessment(value: unknown) {
     accessibilityScore: readScore(payload.accessibilityScore, "accessibilityScore"),
     credibilityScore: readScore(payload.credibilityScore, "credibilityScore"),
   };
+}
+
+function normalizeAiTitle(value: unknown, originalTitle: string) {
+  const candidate = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  return (candidate || originalTitle.trim()).slice(0, 120);
 }
 
 async function replaceAiTags(articleId: string, tagNames: string[]) {

@@ -43,6 +43,7 @@ export type DailyBrief = {
 
 export type SearchResult = {
   title: string;
+  originalTitle?: string;
   snippet: string;
   url: string;
   sourceName?: string;
@@ -54,6 +55,7 @@ export type SearchResult = {
 
 export type ArticleCandidate = SearchResult & {
   id: string;
+  aiTitle?: string;
   aiSummary?: string;
   primaryThemeKey: string;
   tags: string[];

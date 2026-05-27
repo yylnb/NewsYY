@@ -133,7 +133,7 @@ WECHAT_EXPORTER_AUTH_KEY=your-wechat-exporter-key
 核心模型：
 
 - `Source`：来源配置，包含类型、优先级、主页、配置 JSON 和最近采集状态。
-- `Article`：规范化文章，包含标题、URL、canonical URL、去重键、来源、发布时间、摘要、正文、原始 payload、AI 评分和主细主题。
+- `Article`：规范化文章，包含原始标题、AI 编辑标题、URL、canonical URL、去重键、来源、发布时间、摘要、正文、原始 payload、AI 评分和主细主题。原始标题保存在 `title`，AI 编辑标题保存在 `aiTitle`，查询 API 的 `title` 优先返回 `aiTitle` 并用 `originalTitle` 保留原始标题。
 - `Tag`：标签字典，包含名称、slug、类型和别名。
 - `ArticleTag`：文章与标签关联，记录 method、confidence 和 reason。
 - `CollectionRun`：每次采集任务状态，记录 fetched、inserted、updated、skipped、failed 等统计。

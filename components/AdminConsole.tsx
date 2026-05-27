@@ -809,6 +809,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                       </div>
                     </div>
                     {article.aiSummary ? <p className="body-copy">{article.aiSummary}</p> : null}
+                    {article.originalTitle ? (
+                      <p className="helper-text">原标题：{article.originalTitle}</p>
+                    ) : null}
                     <div className="rated-article-meta">
                       <Detail label="发布时间" value={formatDateTime(article.publishedAt)} />
                       <Detail label="评分时间" value={formatDateTime(article.assessedAt)} />
