@@ -139,6 +139,76 @@
       "enabled": true,
       "priority": 80,
       "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854254930",
+      "accountName": "中新经纬",
+      "enabled": true,
+      "priority": 80,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854284611",
+      "accountName": "体坛周报",
+      "enabled": true,
+      "priority": 90,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854292042",
+      "accountName": "日经中文网",
+      "enabled": true,
+      "priority": 70,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854300066",
+      "accountName": "大公文匯",
+      "enabled": true,
+      "priority": 50,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854340633",
+      "accountName": "华尔街见闻",
+      "enabled": true,
+      "priority": 70,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854350209",
+      "accountName": "紫荆",
+      "enabled": true,
+      "priority": 50,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854356387",
+      "accountName": "环球音乐集团",
+      "enabled": true,
+      "priority": 90,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854368619",
+      "accountName": "世界经济论坛",
+      "enabled": true,
+      "priority": 80,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854375329",
+      "accountName": "足球周刊",
+      "enabled": true,
+      "priority": 60,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779854381610",
+      "accountName": "中国气象爱好者",
+      "enabled": true,
+      "priority": 85,
+      "maxPagesPerRun": 1
     }
   ],
   "websiteSources": [
@@ -164,5 +234,5 @@
       "priority": 70
     }
   ],
-  "updatedAt": "2026-05-24T13:09:55.196Z"
+  "updatedAt": "2026-05-27T04:00:45.957Z"
 }
