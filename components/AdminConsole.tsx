@@ -799,7 +799,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                   <div className="rated-article-main stack-sm">
                     <div className="rated-article-heading">
                       <span className="status-pill" data-status="sent">
-                        {formatScore(article.qualityScore)}
+                        总得分 {formatScore(article.qualityScore)}
                       </span>
                       <div>
                         <h3>{article.title}</h3>
@@ -822,6 +822,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                     ) : null}
                   </div>
                   <div className="rated-score-column">
+                    <ScoreTile label="总得分" value={article.qualityScore} />
                     <ScoreTile label="重要性" value={article.scoreImportance} />
                     <ScoreTile label="时效性" value={article.scoreTimeliness} />
                     <ScoreTile label="可读性" value={article.scoreAccessibility} />

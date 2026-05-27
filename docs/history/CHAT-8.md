@@ -12,7 +12,7 @@
 
 - 重新阅读 README、EXPERIENCE 和 docs 中与 Article Source Hub、定时任务、评分、偏好和部署相关的文档。
 - 确认当前实现状态：
-  - Article Source Hub 已支持采集、入库去重、DeepSeek 三维评分和打标签。
+  - Article Source Hub 已支持采集、入库去重、DeepSeek 评分和打标签。
   - 主应用已支持 24 小时 Hub 素材优先、原始分 70% + 喜好分 30%、按内容风格选 2/4/8 条。
   - 原 `send:scheduled` 是一次性脚本，不会常驻等待用户发送时间。
 - 制定并实现“采集与发送分离”的改造：

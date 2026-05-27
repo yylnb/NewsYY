@@ -20,6 +20,13 @@ type AssessmentPayload = {
 };
 
 const THEME_PROMPT_REFERENCE = formatThemePromptReference();
+const QUALITY_SCORE_WEIGHTS = {
+  importance: 0.3,
+  timeliness: 0.3,
+  accessibility: 0.15,
+  credibility: 0.25,
+} as const;
+const ASSESSMENT_VERSION = "four-dimension-v1";
 
 export type AssessmentResult = {
   checkedCount: number;
@@ -115,7 +122,7 @@ async function assessOneArticle(
         scoreAccessibility: assessment.accessibilityScore,
         scoreCredibility: assessment.credibilityScore,
         qualityScore,
-        assessmentModel: model,
+        assessmentModel: formatAssessmentModel(model),
         assessedAt: new Date(),
         assessmentStatus: "success",
         assessmentError: null,
@@ -173,8 +180,29 @@ function loadPendingAssessmentArticles(limit: number) {
 
   return prisma.article.findMany({
     where: {
-      assessmentStatus: "pending",
-      OR: [{ contentText: { not: null } }, { summary: { not: null } }],
+      AND: [
+        {
+          OR: [
+            { assessmentStatus: "pending" },
+            {
+              assessmentStatus: "success",
+              OR: [
+                { assessmentModel: null },
+                {
+                  NOT: {
+                    assessmentModel: {
+                      contains: ASSESSMENT_VERSION,
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          OR: [{ contentText: { not: null } }, { summary: { not: null } }],
+        },
+      ],
     },
     orderBy: [{ publishedAt: "desc" }, { collectedAt: "desc" }],
     take: limit,
@@ -263,24 +291,30 @@ function buildAssessmentMessages(article: {
 ${THEME_PROMPT_REFERENCE}
 
 评分规则：
-- importanceScore：0-100，重要性，占总分40%。判断这篇文章会影响多少人、哪些行业、哪些决策；重点考虑受众广度、政策影响力、经济影响力、产业影响力和社会影响力。
+- importanceScore：0-100，重要性，占总分30%。判断这篇文章会影响多少人、哪些行业、哪些决策；重点考虑受众广度、政策影响力、经济影响力、产业影响力和社会影响力。
   - 受众广度：影响的是普通大众、行业人群，还是小圈层。
   - 政策影响力：是否可能影响监管、执法、公共议程或政策方向。
   - 经济影响力：是否影响市场、企业经营、就业、消费或资本流向。
   - 产业影响力：是否改变行业格局、技术路线、竞争关系或商业模式。
   - 社会影响力：是否涉及民生、公共安全、教育、医疗、环境等公共议题。
-- timelinessScore：0-100，时效性，占总分40%。结合当前北京时间和文章发布时间判断是不是“现在就该知道”；重点考虑发布时间新鲜度、进展紧迫性、持续追踪价值和过期惩罚。
+- timelinessScore：0-100，时效性，占总分30%。结合当前北京时间和文章发布时间判断是不是“现在就该知道”；重点考虑发布时间新鲜度、进展紧迫性、持续追踪价值和过期惩罚。
   - 发布时间新鲜度：最近24小时内一律平等对待，不要因为 23 小时前发布就低于刚刚发布；24小时窗口内只看事件重要性和持续价值。
   - 进展紧迫性：是否处在快速变化窗口，过了就容易失去价值。
   - 持续追踪价值：是否值得后续继续关注，而不是一次性消息。
   - 过期惩罚：超过24小时、只是旧闻翻炒或重复报道，必须明显降分。
-- accessibilityScore：0-100，可读性，占总分20%。判断普通读者能不能快速看懂；分数越高代表越容易读懂，重点考虑语言清晰度、专业门槛、背景完整度和理解成本。
+- accessibilityScore：0-100，可读性，占总分15%。判断普通读者能不能快速看懂；分数越高代表越容易读懂，重点考虑语言清晰度、专业门槛、背景完整度和理解成本。
   - 语言清晰度：表达是否直接，结构是否清楚。
   - 专业门槛：术语、公式、论文味是否太重。
   - 背景完整度：是否交代了事件背景、主体和结果。
   - 理解成本：普通读者是否能在较短时间内抓住重点。
-总分由系统按以下公式计算，你只需要输出三个单项分：
-qualityScore = importanceScore * 0.40 + timelinessScore * 0.40 + accessibilityScore * 0.20
+- credibilityScore：0-100，可信度，占总分25%。判断文章来源、事实表达和引用依据是否可靠；重点考虑来源权威性、事实可核验性、引用透明度、标题正文一致性和夸张误导风险。
+  - 来源权威性：来源是否为官方机构、权威媒体、原始公告、可信专业机构或长期稳定来源。
+  - 事实可核验性：是否给出明确主体、时间、地点、数据或可追踪依据。
+  - 引用透明度：是否说明信息来自哪里，是否有一手材料、公开文件或可验证引用。
+  - 标题正文一致性：标题是否准确反映正文，不夸大、不偷换概念。
+  - 夸张误导风险：是否有明显标题党、传言、未经证实、营销软文或情绪化煽动。
+总分由系统按以下公式计算，你只需要输出四个单项分：
+qualityScore = importanceScore * 0.30 + timelinessScore * 0.30 + accessibilityScore * 0.15 + credibilityScore * 0.25
 
 文章：
 标题：${article.title}
@@ -297,7 +331,8 @@ ${body}
   "tags": ["5到20个中文或英文短标签。优先从该主题的标准关键词池选择；必要时再补充自由短标签。涉及 OpenAI 时优先输出标准 OpenAI；涉及巴塞罗那俱乐部时优先输出标准 巴萨"],
   "importanceScore": 0,
   "timelinessScore": 0,
-  "accessibilityScore": 0
+  "accessibilityScore": 0,
+  "credibilityScore": 0
 }
 
 硬性归类规则：
@@ -331,7 +366,7 @@ function normalizeAssessment(value: unknown) {
     importanceScore: readScore(payload.importanceScore, "importanceScore"),
     timelinessScore: readScore(payload.timelinessScore, "timelinessScore"),
     accessibilityScore: readScore(payload.accessibilityScore, "accessibilityScore"),
-    credibilityScore: payload.credibilityScore === undefined ? 0 : readScore(payload.credibilityScore, "credibilityScore"),
+    credibilityScore: readScore(payload.credibilityScore, "credibilityScore"),
   };
 }
 
@@ -415,6 +450,10 @@ function normalizeTags(value: unknown, primaryThemeKey: string) {
   return tags.slice(0, 20);
 }
 
+function formatAssessmentModel(model: string) {
+  return `${model}:${ASSESSMENT_VERSION}`;
+}
+
 function calculateQualityScore(input: {
   importanceScore: number;
   timelinessScore: number;
@@ -423,9 +462,10 @@ function calculateQualityScore(input: {
 }) {
   return Number(
     (
-      input.importanceScore * 0.4 +
-      input.timelinessScore * 0.4 +
-      input.accessibilityScore * 0.2
+      input.importanceScore * QUALITY_SCORE_WEIGHTS.importance +
+      input.timelinessScore * QUALITY_SCORE_WEIGHTS.timeliness +
+      input.accessibilityScore * QUALITY_SCORE_WEIGHTS.accessibility +
+      input.credibilityScore * QUALITY_SCORE_WEIGHTS.credibility
     ).toFixed(2),
   );
 }

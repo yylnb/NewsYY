@@ -413,6 +413,11 @@ function normalizeRatedArticle(item: unknown): AdminRatedArticle | null {
     return null;
   }
 
+  const scoreImportance = readNumber(record.scoreImportance);
+  const scoreTimeliness = readNumber(record.scoreTimeliness);
+  const scoreAccessibility = readNumber(record.scoreAccessibility);
+  const scoreCredibility = readNumber(record.scoreCredibility);
+
   return {
     id,
     sourceId,
@@ -425,12 +430,33 @@ function normalizeRatedArticle(item: unknown): AdminRatedArticle | null {
     primaryThemeKey: readString(record.primaryThemeKey) ?? "unknown",
     aiSummary: readString(record.aiSummary) ?? readString(record.snippet) ?? null,
     tags: Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === "string") : [],
-    qualityScore: readNumber(record.qualityScore),
-    scoreImportance: readNumber(record.scoreImportance),
-    scoreTimeliness: readNumber(record.scoreTimeliness),
-    scoreAccessibility: readNumber(record.scoreAccessibility),
-    scoreCredibility: readNumber(record.scoreCredibility),
+    qualityScore: calculateRatedArticleTotalScore({
+      scoreImportance,
+      scoreTimeliness,
+      scoreAccessibility,
+      scoreCredibility,
+    }),
+    scoreImportance,
+    scoreTimeliness,
+    scoreAccessibility,
+    scoreCredibility,
   };
+}
+
+function calculateRatedArticleTotalScore(input: {
+  scoreImportance: number;
+  scoreTimeliness: number;
+  scoreAccessibility: number;
+  scoreCredibility: number;
+}) {
+  return Number(
+    (
+      input.scoreImportance * 0.3 +
+      input.scoreTimeliness * 0.3 +
+      input.scoreAccessibility * 0.15 +
+      input.scoreCredibility * 0.25
+    ).toFixed(2),
+  );
 }
 
 function readString(value: unknown) {
