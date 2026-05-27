@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { getEnv } from "../config/env.ts";
 import { getPrismaClient } from "../db/prisma.ts";
-import { listCandidateArticles, searchArticles } from "../services/articles.ts";
+import { listCandidateArticles, listRatedArticles, searchArticles } from "../services/articles.ts";
 import { runCollection } from "../services/collection.ts";
 import { seedDefaults } from "../services/seed.ts";
 import { syncSourceConfig } from "../services/source-config.ts";
@@ -114,6 +114,16 @@ export function createApp() {
       themeKey,
       since: context.req.query("since") ?? "24h",
       limit: Number(context.req.query("limit") ?? "20"),
+    });
+
+    return context.json({ ok: true, items });
+  });
+
+  app.get("/api/articles/rated", async (context) => {
+    const items = await listRatedArticles({
+      sourceId: context.req.query("sourceId")?.trim(),
+      sourceType: context.req.query("sourceType")?.trim(),
+      limit: Number(context.req.query("limit") ?? "50"),
     });
 
     return context.json({ ok: true, items });

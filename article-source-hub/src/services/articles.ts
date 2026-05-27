@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { getPrismaClient } from "../db/prisma.ts";
 import { getSourceDomain, normalizeArticle } from "../normalizers/articles.ts";
-import type { ArticleCandidateItem, ArticleSearchItem, RawArticleCandidate } from "../types.ts";
+import type { ArticleCandidateItem, ArticleSearchItem, RatedArticleItem, RawArticleCandidate } from "../types.ts";
 import { getErrorMessage } from "../utils/errors.ts";
 
 export type UpsertArticlesResult = {
@@ -249,6 +249,61 @@ export async function listCandidateArticles(input: {
     sourceDomain: getSourceDomain(article.url),
     sourceType: article.sourceType,
     primaryThemeKey: article.primaryThemeKey ?? input.themeKey,
+    qualityScore: article.qualityScore ?? 0,
+    scoreImportance: article.scoreImportance ?? 0,
+    scoreTimeliness: article.scoreTimeliness ?? 0,
+    scoreAccessibility: article.scoreAccessibility ?? 0,
+    scoreCredibility: article.scoreCredibility ?? 0,
+    tags: article.tags
+      .map((tag) => tag.tag.name)
+      .filter((name, index, names) => names.findIndex((candidate) => candidate.toLowerCase() === name.toLowerCase()) === index)
+      .sort((left, right) => left.localeCompare(right)),
+  }));
+}
+
+export async function listRatedArticles(input: {
+  sourceId?: string;
+  sourceType?: string;
+  limit?: number;
+}): Promise<RatedArticleItem[]> {
+  const prisma = getPrismaClient();
+  const limit = clampLimit(input.limit ?? 50);
+  const articles = await prisma.article.findMany({
+    where: {
+      ...(input.sourceId ? { sourceId: input.sourceId } : {}),
+      ...(input.sourceType ? { sourceType: input.sourceType } : {}),
+      assessmentStatus: "success",
+      qualityScore: { not: null },
+      scoreImportance: { not: null },
+      scoreTimeliness: { not: null },
+      scoreAccessibility: { not: null },
+      scoreCredibility: { not: null },
+    },
+    include: {
+      tags: {
+        include: {
+          tag: true,
+        },
+      },
+    },
+    orderBy: [{ assessedAt: "desc" }, { collectedAt: "desc" }],
+    take: limit,
+  });
+
+  return articles.map((article) => ({
+    id: article.id,
+    sourceId: article.sourceId,
+    title: article.title,
+    url: article.url,
+    snippet: article.aiSummary || article.summary || article.contentText?.slice(0, 240) || article.title,
+    aiSummary: article.aiSummary ?? undefined,
+    sourceName: article.sourceName,
+    publishedAt: article.publishedAt?.toISOString(),
+    assessedAt: article.assessedAt?.toISOString(),
+    provider: "article-source-hub",
+    sourceDomain: getSourceDomain(article.url),
+    sourceType: article.sourceType,
+    primaryThemeKey: article.primaryThemeKey ?? "unknown",
     qualityScore: article.qualityScore ?? 0,
     scoreImportance: article.scoreImportance ?? 0,
     scoreTimeliness: article.scoreTimeliness ?? 0,

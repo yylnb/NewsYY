@@ -45,6 +45,32 @@ export type AdminOverview = {
   healthChecks: AdminHealthChecks;
 };
 
+export type AdminRatedArticleSource = {
+  id: string;
+  name: string;
+  type: string;
+  enabled: boolean;
+};
+
+export type AdminRatedArticle = {
+  id: string;
+  sourceId: string;
+  title: string;
+  url: string;
+  sourceName: string;
+  sourceType: string;
+  publishedAt: string | null;
+  assessedAt: string | null;
+  primaryThemeKey: string;
+  aiSummary: string | null;
+  tags: string[];
+  qualityScore: number;
+  scoreImportance: number;
+  scoreTimeliness: number;
+  scoreAccessibility: number;
+  scoreCredibility: number;
+};
+
 export type AdminOverviewResponse =
   | {
       ok: true;
@@ -101,6 +127,17 @@ export type AdminSourceConfigUpdateResponse =
       ok: true;
       config: AdminSourceConfig;
       sync: ArticleHubSyncResult;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type AdminRatedArticlesResponse =
+  | {
+      ok: true;
+      sources: AdminRatedArticleSource[];
+      articles: AdminRatedArticle[];
     }
   | {
       ok: false;

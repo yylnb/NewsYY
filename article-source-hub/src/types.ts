@@ -65,3 +65,8 @@ export type ArticleCandidateItem = ArticleSearchItem & {
   scoreCredibility: number;
 };
 
+export type RatedArticleItem = ArticleCandidateItem & {
+  sourceId: string;
+  assessedAt?: string;
+};
+

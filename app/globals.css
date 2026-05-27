@@ -1412,6 +1412,99 @@ a.secondary-button:hover {
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
 }
 
+.rated-source-filter {
+  min-width: min(100%, 18rem);
+}
+
+.rated-article-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.rated-article-card {
+  background: rgb(255 249 238 / 0.68);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 0.35fr);
+  padding: var(--space-4);
+}
+
+.rated-article-heading {
+  align-items: start;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.rated-article-heading h3 {
+  font-size: 1.05rem;
+  line-height: 1.35;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rated-article-meta {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.rated-article-meta .detail-item {
+  padding: var(--space-2);
+}
+
+.rated-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rated-tag-list span {
+  background: rgb(255 255 255 / 0.58);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.3rem 0.55rem;
+}
+
+.rated-score-column {
+  align-content: start;
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.rated-score-column .secondary-button {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+}
+
+.score-tile {
+  background: rgb(255 255 255 / 0.58);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+.score-tile span {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.score-tile strong {
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
 .admin-detail-panel {
   align-self: start;
 }
@@ -1589,6 +1682,12 @@ a.secondary-button:hover {
   .admin-status-strip,
   .metrics-grid,
   .health-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rated-article-card,
+  .rated-article-heading,
+  .rated-score-column {
     grid-template-columns: 1fr;
   }
 

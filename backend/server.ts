@@ -4,6 +4,7 @@ import {
   AdminError,
   authenticateAdminRequest,
   getAdminOverview,
+  listAdminRatedArticles,
   getAdminSendRecord,
   getAdminSourceConfiguration,
   listAdminSendRecords,
@@ -224,6 +225,20 @@ export function createBackendServer() {
         if (request.method === "POST" && requestUrl.pathname === "/api/admin/source-config") {
           const body = await readJsonBody(request);
           const result = await updateAdminSourceConfiguration(body);
+          return sendJson(response, 200, {
+            ok: true,
+            ...result,
+          });
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/admin/rated-articles") {
+          const limit = Number(requestUrl.searchParams.get("limit") ?? "50");
+          const result = await listAdminRatedArticles({
+            sourceId: requestUrl.searchParams.get("sourceId") ?? undefined,
+            sourceType: requestUrl.searchParams.get("sourceType") ?? undefined,
+            limit: Number.isFinite(limit) ? limit : 50,
+          });
+
           return sendJson(response, 200, {
             ok: true,
             ...result,

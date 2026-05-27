@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import type {
   AdminOverview,
   AdminOverviewResponse,
+  AdminRatedArticle,
+  AdminRatedArticleSource,
+  AdminRatedArticlesResponse,
   AdminResendResponse,
   AdminSendRecordResponse,
   AdminSendRecordsResponse,
@@ -46,6 +49,11 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [websiteSourceRows, setWebsiteSourceRows] = useState<WebsiteSourceDraftRow[]>([]);
   const [sourceConfigStatus, setSourceConfigStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [sourceConfigMessage, setSourceConfigMessage] = useState("来源配置会保存到本地 JSON，并同步到 Article Source Hub。");
+  const [ratedArticleSources, setRatedArticleSources] = useState<AdminRatedArticleSource[]>([]);
+  const [ratedArticles, setRatedArticles] = useState<AdminRatedArticle[]>([]);
+  const [selectedRatedSourceId, setSelectedRatedSourceId] = useState("");
+  const [ratedArticlesStatus, setRatedArticlesStatus] = useState<"idle" | "loading" | "failed">("idle");
+  const [ratedArticlesMessage, setRatedArticlesMessage] = useState("加载后台后可查看 Article Source Hub 中已评分文章。");
 
   const selectedSummary = useMemo(
     () =>
@@ -166,6 +174,62 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   }, [adminToken, apiBaseUrl]);
 
   useEffect(() => {
+    if (!adminToken) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadRatedArticles() {
+      try {
+        setRatedArticlesStatus("loading");
+        setRatedArticlesMessage("正在加载已评分文章。");
+
+        const search = new URLSearchParams({
+          limit: "50",
+        });
+
+        if (selectedRatedSourceId) {
+          search.set("sourceId", selectedRatedSourceId);
+        }
+
+        const response = await fetch(toApiUrl(apiBaseUrl, `/api/admin/rated-articles?${search.toString()}`), {
+          headers: createAdminHeaders(adminToken),
+          cache: "no-store",
+        });
+        const payload = (await response.json()) as AdminRatedArticlesResponse;
+
+        if (cancelled) {
+          return;
+        }
+
+        if (!payload.ok) {
+          throw new Error(payload.message);
+        }
+
+        setRatedArticleSources(payload.sources);
+        setRatedArticles(payload.articles);
+        setRatedArticlesStatus("idle");
+        setRatedArticlesMessage(payload.articles.length ? `已加载 ${payload.articles.length} 篇已评分文章。` : "当前筛选下没有已评分文章。");
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+
+        setRatedArticles([]);
+        setRatedArticlesStatus("failed");
+        setRatedArticlesMessage(error instanceof Error ? error.message : "已评分文章加载失败");
+      }
+    }
+
+    loadRatedArticles();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [adminToken, apiBaseUrl, selectedRatedSourceId]);
+
+  useEffect(() => {
     if (!adminToken || !selectedSummary) {
       setSelectedRecord(null);
       return;
@@ -237,6 +301,11 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     setSelectedRecord(null);
     setWechatSourceRows([]);
     setWebsiteSourceRows([]);
+    setRatedArticleSources([]);
+    setRatedArticles([]);
+    setSelectedRatedSourceId("");
+    setRatedArticlesStatus("idle");
+    setRatedArticlesMessage("加载后台后可查看 Article Source Hub 中已评分文章。");
     setPageStatus("idle");
     setPageMessage("管理员令牌已清除。");
     setResendMessage("");
@@ -663,6 +732,84 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           </>
         ) : null}
 
+        <section className="panel stack-md rated-articles-panel">
+          <div className="admin-section-toolbar">
+            <div className="stack-sm">
+              <p className="meta-text">Article Scores</p>
+              <h2 className="section-title">已评分文章</h2>
+              <p className="body-copy">只读查看 Article Source Hub 的评分结果，按来源筛选最近完成评分的文章。</p>
+            </div>
+            <label className="stack-sm rated-source-filter" htmlFor="rated-source-filter">
+              <span className="field-label">来源筛选</span>
+              <select
+                id="rated-source-filter"
+                className="text-input"
+                value={selectedRatedSourceId}
+                onChange={(event) => setSelectedRatedSourceId(event.target.value)}
+                disabled={!adminToken || ratedArticlesStatus === "loading"}
+              >
+                <option value="">全部来源</option>
+                {ratedArticleSources.map((source) => (
+                  <option key={source.id} value={source.id}>
+                    {source.name}（{source.type}）
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <p className="helper-text" data-status={ratedArticlesStatus === "failed" ? "error" : "idle"}>
+            {ratedArticlesStatus === "loading" ? "正在加载..." : ratedArticlesMessage}
+          </p>
+
+          {ratedArticles.length ? (
+            <div className="rated-article-list">
+              {ratedArticles.map((article) => (
+                <article className="rated-article-card" key={article.id}>
+                  <div className="rated-article-main stack-sm">
+                    <div className="rated-article-heading">
+                      <span className="status-pill" data-status="sent">
+                        {formatScore(article.qualityScore)}
+                      </span>
+                      <div>
+                        <h3>{article.title}</h3>
+                        <p className="meta-text">
+                          {article.sourceName} · {article.sourceType} · {article.primaryThemeKey}
+                        </p>
+                      </div>
+                    </div>
+                    {article.aiSummary ? <p className="body-copy">{article.aiSummary}</p> : null}
+                    <div className="rated-article-meta">
+                      <Detail label="发布时间" value={formatDateTime(article.publishedAt)} />
+                      <Detail label="评分时间" value={formatDateTime(article.assessedAt)} />
+                    </div>
+                    {article.tags.length ? (
+                      <div className="rated-tag-list" aria-label="文章标签">
+                        {article.tags.slice(0, 12).map((tag) => (
+                          <span key={`${article.id}-${tag}`}>{tag}</span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="rated-score-column">
+                    <ScoreTile label="重要性" value={article.scoreImportance} />
+                    <ScoreTile label="时效性" value={article.scoreTimeliness} />
+                    <ScoreTile label="可读性" value={article.scoreAccessibility} />
+                    <ScoreTile label="可信度" value={article.scoreCredibility} />
+                    <a className="secondary-button state-transition" href={article.url} target="_blank" rel="noreferrer">
+                      查看原文
+                    </a>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : ratedArticlesStatus === "failed" ? null : (
+            <div className="status-message" data-status="warning">
+              暂无可展示的已评分文章。
+            </div>
+          )}
+        </section>
+
         <section className="panel stack-md">
           <div className="admin-section-toolbar">
             <div className="stack-sm">
@@ -896,6 +1043,15 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
+function ScoreTile({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="score-tile">
+      <span>{label}</span>
+      <strong>{formatScore(value)}</strong>
+    </div>
+  );
+}
+
 function createAdminHeaders(token: string) {
   return {
     Authorization: `Bearer ${token}`,
@@ -927,6 +1083,10 @@ function formatDateTime(value: string | null) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(value));
+}
+
+function formatScore(value: number) {
+  return Number.isFinite(value) ? value.toFixed(1).replace(/\.0$/, "") : "0";
 }
 
 function mapHealthStatus(value: string) {

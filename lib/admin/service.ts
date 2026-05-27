@@ -11,7 +11,13 @@ import {
 } from "../brief/send-records.ts";
 import type { DailyBrief, SendBriefResponse, SendRecordSummary } from "../brief/types.ts";
 import { createRunId } from "../brief/send-daily-brief.ts";
-import { getHealthChecks, getAdminApiToken, getBackendPublicUrl, getBriefEmailFrom } from "../config/env.ts";
+import {
+  getHealthChecks,
+  getAdminApiToken,
+  getArticleSourceHubBaseUrl,
+  getBackendPublicUrl,
+  getBriefEmailFrom,
+} from "../config/env.ts";
 import { getPrismaClient } from "../db/prisma.ts";
 import { sendWithResend } from "../vendors/resend.ts";
 import {
@@ -20,7 +26,14 @@ import {
   syncSourceConfigToArticleHub,
   type AdminSourceConfig,
 } from "./source-config.ts";
-import type { AdminOverview } from "./types.ts";
+import type { AdminOverview, AdminRatedArticle, AdminRatedArticleSource } from "./types.ts";
+
+type ArticleHubListResponse = {
+  ok?: boolean;
+  items?: unknown[];
+  error?: string;
+  message?: string;
+};
 
 export class AdminError extends Error {
   constructor(
@@ -253,6 +266,35 @@ export async function updateAdminSourceConfiguration(input: unknown): Promise<{
   };
 }
 
+export async function listAdminRatedArticles(input?: {
+  sourceId?: string;
+  sourceType?: string;
+  limit?: number;
+}): Promise<{
+  sources: AdminRatedArticleSource[];
+  articles: AdminRatedArticle[];
+}> {
+  const baseUrl = getArticleSourceHubBaseUrl();
+
+  if (!baseUrl) {
+    throw new AdminError("未配置 ARTICLE_SOURCE_HUB_BASE_URL，无法读取已评分文章。", 503);
+  }
+
+  const [sourcesPayload, articlesPayload] = await Promise.all([
+    requestArticleHubList(baseUrl, "/api/sources"),
+    requestArticleHubList(baseUrl, "/api/articles/rated", {
+      sourceId: input?.sourceId,
+      sourceType: input?.sourceType,
+      limit: String(input?.limit ?? 50),
+    }),
+  ]);
+
+  return {
+    sources: (sourcesPayload.items ?? []).map(normalizeRatedArticleSource).filter((item): item is AdminRatedArticleSource => Boolean(item)),
+    articles: (articlesPayload.items ?? []).map(normalizeRatedArticle).filter((item): item is AdminRatedArticle => Boolean(item)),
+  };
+}
+
 function summarizeFailureReasons(
   records: Array<{
     errorCode: string | null;
@@ -299,6 +341,103 @@ function ensureDatabaseConfigured() {
   if (!hasDatabaseConnectionString()) {
     throw new AdminError("后端进程未加载 DATABASE_URL，请重启后端服务。", 503);
   }
+}
+
+async function requestArticleHubList(
+  baseUrl: string,
+  pathname: string,
+  params?: Record<string, string | undefined>,
+): Promise<ArticleHubListResponse> {
+  const url = new URL(pathname, baseUrl.replace(/\/$/, ""));
+
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value) {
+      url.searchParams.set(key, value);
+    }
+  }
+
+  const apiKey = process.env.ARTICLE_SOURCE_HUB_API_KEY?.trim() || process.env.ARTICLE_HUB_API_KEY?.trim();
+  const response = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+      ...(apiKey ? { "X-Article-Hub-Key": apiKey } : {}),
+    },
+  });
+  const payload = (await response.json().catch(() => null)) as ArticleHubListResponse | null;
+
+  if (!response.ok || payload?.ok === false) {
+    throw new AdminError(payload?.error || payload?.message || `Article Source Hub 请求失败：HTTP ${response.status}`, response.ok ? 502 : response.status);
+  }
+
+  return payload ?? {};
+}
+
+function normalizeRatedArticleSource(item: unknown): AdminRatedArticleSource | null {
+  if (!item || typeof item !== "object") {
+    return null;
+  }
+
+  const record = item as Record<string, unknown>;
+  const id = readString(record.id);
+  const name = readString(record.name);
+  const type = readString(record.type);
+
+  if (!id || !name || !type) {
+    return null;
+  }
+
+  return {
+    id,
+    name,
+    type,
+    enabled: record.enabled === true,
+  };
+}
+
+function normalizeRatedArticle(item: unknown): AdminRatedArticle | null {
+  if (!item || typeof item !== "object") {
+    return null;
+  }
+
+  const record = item as Record<string, unknown>;
+  const id = readString(record.id);
+  const sourceId = readString(record.sourceId);
+  const title = readString(record.title);
+  const url = readString(record.url);
+  const sourceName = readString(record.sourceName);
+  const sourceType = readString(record.sourceType);
+
+  if (!id || !sourceId || !title || !url || !sourceName || !sourceType) {
+    return null;
+  }
+
+  return {
+    id,
+    sourceId,
+    title,
+    url,
+    sourceName,
+    sourceType,
+    publishedAt: readString(record.publishedAt) ?? null,
+    assessedAt: readString(record.assessedAt) ?? null,
+    primaryThemeKey: readString(record.primaryThemeKey) ?? "unknown",
+    aiSummary: readString(record.aiSummary) ?? readString(record.snippet) ?? null,
+    tags: Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === "string") : [],
+    qualityScore: readNumber(record.qualityScore),
+    scoreImportance: readNumber(record.scoreImportance),
+    scoreTimeliness: readNumber(record.scoreTimeliness),
+    scoreAccessibility: readNumber(record.scoreAccessibility),
+    scoreCredibility: readNumber(record.scoreCredibility),
+  };
+}
+
+function readString(value: unknown) {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function readNumber(value: unknown) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function readBearerToken(authHeader: string | undefined) {
