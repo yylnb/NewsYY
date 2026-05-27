@@ -371,7 +371,8 @@
 
 下一步优先处理：
 
-1. 确认主项目 `.env` 中的 `DATABASE_URL` 指向安全开发库后，执行 `npm.cmd run db:migrate`，应用 `selectedKeywordsJson` / `customKeywordsJson` 迁移。
-2. 启动前后端，在 `/preferences` 验证预设关键词不会进入自定义关键词行，且足球、AI 等主题的自定义关键词互不串页。
-3. 重新运行 Article Source Hub 采集、评分和打标签，再执行 `npm.cmd run send:scheduled` 验证到点用户发送、未到点用户跳过、24 小时内素材优先和素材不足才智谱兜底。
-4. 第 6.2 质量优化继续从“新闻去重”和“来源可信度排序”开始。
+1. 确认主项目 `.env` 中的 `DATABASE_URL` 指向安全开发库后，执行 `npm.cmd run db:migrate`，应用 `scheduledSendTime` 迁移。
+2. 启动前后端，在 `/preferences` 验证晨报发送时间保存、刷新恢复，并确认手动发送不受该时间影响。
+3. 在安全测试收件人上执行 `npm.cmd run send:scheduled`，验证到点用户发送、未到点用户返回 `skipped/not_due`、今天已发送用户返回 `skipped/already_sent`。
+4. 在 Linux 云服务器上用 PM2/systemd 托管前端、主后端和 Article Source Hub，并用 cron 配置 `collect:sources` 与 `send:scheduled`。
+5. 第 6.2 质量优化继续从“新闻去重”和“来源可信度排序”开始。

@@ -71,6 +71,38 @@ npm run dev:all
 
 Windows PowerShell 如果拦截 `npm.ps1`，使用 `npm.cmd run <script>`。
 
+## Linux 部署与自动任务
+
+生产环境不要把 `npm run send:scheduled` 当成长驻服务。它是一次性扫描脚本：执行一次，检查 active 用户、到点用户和同日去重，完成后进程退出。每天自动运行要交给 Linux cron。
+
+推荐常驻服务：
+
+```bash
+# 前端，默认 3000
+npm run start
+
+# 主后端，默认 3001
+npm run start:backend
+
+# Article Source Hub，默认 3200
+cd article-source-hub
+npm run start
+```
+
+实际生产可用 PM2 或 systemd 托管这些常驻服务，再用 Nginx 只暴露前端和主后端。Article Source Hub、wechat-article-exporter 和 PostgreSQL 默认只监听本机或内网。
+
+推荐 cron：
+
+```cron
+# 如果服务器使用 UTC 时区：北京时间 05:00 等于前一天 UTC 21:00
+0 21 * * * cd /path/to/NewsYY-v2 && /usr/bin/npm run collect:sources >> /path/to/NewsYY-v2/logs/article-collect.log 2>&1
+
+# 每 5 分钟扫描一次，脚本内部会判断用户 scheduledSendTime 和同日去重
+*/5 * * * * cd /path/to/NewsYY-v2 && /usr/bin/npm run send:scheduled >> /path/to/NewsYY-v2/logs/scheduled-brief.log 2>&1
+```
+
+如果服务器时区已经设置为 `Asia/Shanghai`，采集任务可写成 `0 5 * * *`。发送扫描仍建议保留 `*/5 * * * *`，因为脚本内部会跳过未到点用户和今天已发送用户。
+
 ## 环境变量
 
 复制 `.env.example` 为 `.env` 后填写真实值：

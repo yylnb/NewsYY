@@ -767,3 +767,37 @@ npm.cmd run typecheck
 ### 经验
 
 新增 Prisma 迁移后，第一步不是直接跑迁移，而是确认当前进程实际会读到哪个数据库 URL。`db:generate` 可以先做代码侧验证；`db:migrate` 只有在目标库明确时才执行，并且文档里要写清楚迁移是否已经应用。
+
+## 案例 24：定时脚本不是常驻定时器，Linux 自动化要交给 cron
+
+### 尝试
+
+按用户发送时间改造完成后，容易把 `npm run send:scheduled` 理解成“启动一次后每天自动发”的后台服务。
+
+### 碰壁
+
+实际代码里 `send:scheduled` 是一次性 Node 脚本：执行一次，扫描 active 用户，判断 `scheduledSendTime`、同日去重和失败重试，然后进程退出。它不会常驻内存，也不会自己等到明天再运行。
+
+### 纠正
+
+把生产运行拆成两类：
+
+- 前端、主后端、Article Source Hub 是常驻服务，用 PM2 或 systemd 托管。
+- 采集和发送扫描是定时任务，用 Linux cron 自动调用。
+
+推荐生产 cron：
+
+```cron
+0 21 * * * cd /path/to/NewsYY-v2 && /usr/bin/npm run collect:sources >> /path/to/NewsYY-v2/logs/article-collect.log 2>&1
+*/5 * * * * cd /path/to/NewsYY-v2 && /usr/bin/npm run send:scheduled >> /path/to/NewsYY-v2/logs/scheduled-brief.log 2>&1
+```
+
+其中第一条按 UTC 服务器时区换算为北京时间 05:00；如果服务器时区是 `Asia/Shanghai`，则采集任务写 `0 5 * * *`。
+
+### 成功
+
+定时链路被明确为“05:00 采集入库评分打标 + 每 5 分钟扫描到点用户发送”。`send:scheduled` 可以用于手动测试一次定时发送逻辑，但真正无人值守运行依赖 cron。
+
+### 经验
+
+一次性脚本和常驻服务的运行模型必须在文档里写清楚。命令名里有 `scheduled` 不代表它自带调度循环；如果需要每天自动运行，应使用系统级调度器，并让业务脚本保持幂等和可重复扫描。
