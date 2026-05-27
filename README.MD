@@ -209,6 +209,7 @@ cron / 手动执行 npm run send:scheduled
   -> 条目标题优先使用 Article Source Hub 的 AI 编辑标题，原始标题保留为 originalTitle 供后台溯源
   -> DeepSeek 栏目 prompt 逐条总结已选素材，不能合并、删除或替换
   -> DeepSeek 全文 prompt 只整理标题、开场摘要和今日重点
+  -> 全文标题固定为“NewsYY每日晨报 | 具体新闻主线”，不再包含日期；标题和开场摘要宁愿稍长，也不能硬截断实体、金额或半句话
 ```
 
 这里的边界很重要：用户自由输入不直接拼进外部搜索 query，避免触发供应商风控。
@@ -292,6 +293,7 @@ cron / 手动执行 npm run send:scheduled
 - [第 8 轮开发记录](docs/history/CHAT-8.md)
 - [第 9 轮开发记录](docs/history/CHAT-9.md)
 - [第 10 轮开发记录](docs/history/CHAT-10.md)
+- [第 11 轮开发记录](docs/history/CHAT-11.md)
 
 ## 当前注意事项
 

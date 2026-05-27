@@ -18,6 +18,7 @@
 - 优化 `/admin` 信息架构：
   - 增加固定锚点导航，快速定位后台入口、来源池、概览、健康、已评分文章和发送记录。
   - 发送记录改为统一工作区：选中某次发送后，同一区域展示对应失败日志、记录详情和手动重发入口。
+  - 修复晨报条目预览使用 AI 标题作为 React key 的问题，改为使用 `sectionKey + sourceUrl + index`，避免不同文章同标题时报 key 冲突。
 - 修复四维评分：
   - 排查确认旧 prompt 只要求三维评分，导致 `scoreCredibility` 被静默写入 `0`。
   - DeepSeek 评分改为重要性 30%、时效性 30%、可读性 15%、可信度 25%。
@@ -30,6 +31,7 @@
 - 提交实现：
   - `ef1c45b feat: show rated articles in admin`
   - `044faeb feat: improve admin navigation and records`
+  - `6459cbe fix: use stable brief item keys`
   - `9704bf8 fix article credibility scoring`
   - `cfae4cd feat: store ai article titles`
 
@@ -51,9 +53,10 @@
 ## 文档和经验
 
 - README、API contract、Article Source Hub 参考、开发计划、项目概览和样式记录已补充后台评分巡检、管理员接口、四维评分和 AI 编辑标题说明。
-- `EXPERIENCE.md` 增加两个案例：
+- `EXPERIENCE.md` 增加相关案例：
   - 数据模型有四维字段，不代表 prompt 真的生成了四维评分。
   - AI 编辑标题要单独存储，不能覆盖原始来源标题。
+  - React 列表 key 不能使用 AI 生成标题。
 
 ## 当前状态
 

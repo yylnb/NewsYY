@@ -96,6 +96,7 @@
 - 锚点跳转：为 `#signup/#preferences/#send/#sample` 增加 `scroll-margin-top`，避免被 sticky nav 遮挡。
 - Hover 动效：只做轻微 `translateY(-1px)` + border/shadow 强化，避免浮夸。
 - 移动端：保持 hero 大标题存在，但缩放到不溢出；导航变为单列并允许横向滚动链接。
+- React 列表 key 必须使用稳定身份字段，例如 source URL、文章 ID 或 run ID；不要使用 AI 生成标题、摘要或标签作为唯一 key。
 
 ## 6. 本轮改动涉及的核心文件
 
