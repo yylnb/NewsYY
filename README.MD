@@ -117,8 +117,6 @@ SEARCH_PROVIDER=hybrid
 ARTICLE_SOURCE_HUB_BASE_URL=http://127.0.0.1:3200
 ARTICLE_SOURCE_HUB_API_KEY=replace-with-a-long-random-string
 ARTICLE_SOURCE_HUB_MIN_RESULTS=3
-TEST_RECIPIENT_EMAIL=your-email@example.com
-SCHEDULED_RECIPIENT_EMAIL=your-email@example.com
 SCHEDULED_SEND_MAX_ATTEMPTS=3
 SCHEDULED_SEND_RETRY_DELAY_MS=60000
 EMAIL_FROM=Daily Brief <brief@example.com>
@@ -171,7 +169,7 @@ npm run send:with-collect
 ```text
 前端首页
   -> POST /api/send-brief
-  -> 校验用户或收件邮箱
+  -> 校验登录用户与订阅状态
   -> 搜索候选新闻
   -> DeepSeek 生成晨报 JSON
   -> 渲染 HTML 邮件
@@ -185,6 +183,7 @@ npm run send:with-collect
 ```text
 cron / 手动执行 npm run send:scheduled
   -> 查找 active 用户
+  -> 没有 active 用户时结束，不回退到固定收件人
   -> 跳过未到用户 scheduledSendTime 的用户
   -> 检查当天同邮箱是否已成功发送
   -> 有限重试

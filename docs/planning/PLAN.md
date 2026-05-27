@@ -46,7 +46,6 @@
 - 配置 `RESEND_API_KEY`。
 - 配置 `ZHIPU_API_KEY`。
 - 配置 `DEEPSEEK_API_KEY`。
-- 配置 `TEST_RECIPIENT_EMAIL`。
 - 配置 `EMAIL_FROM`。
 
 验收标准：
@@ -186,7 +185,7 @@
 
 - 本地或服务器手动触发：`npm run send:scheduled`
 - cron 示例：`scripts/crontab.example`
-- 固定收件人：优先读取 `SCHEDULED_RECIPIENT_EMAIL`，未配置时回退到 `TEST_RECIPIENT_EMAIL`
+- 发送对象：只扫描数据库中 `active` 用户；没有 active 用户时直接结束，不回退到固定收件人
 - 用户发送时间：`scheduledSendTime`，格式 `HH:mm`，按北京时间解释，默认 `08:00`
 
 ### 阶段 3.2：增加失败重试
@@ -253,7 +252,7 @@
 
 - 用户表字段 `subscriptionStatus` 使用 `active` / `paused`。
 - 登录用户手动发送前会检查订阅状态。
-- 定时脚本只选择 `active` 用户，并按用户 `scheduledSendTime` 判断是否到点；没有用户时才回退到 `SCHEDULED_RECIPIENT_EMAIL` / `TEST_RECIPIENT_EMAIL`，回退收件人默认 08:00 之后才发送。
+- 定时脚本只选择 `active` 用户，并按用户 `scheduledSendTime` 判断是否到点；没有 active 用户时直接结束，不再给固定测试邮箱发送。
 - 邮件模板支持退订链接，访问 `/api/unsubscribe?token=...` 后会把用户状态改为 `paused`。
 
 ## 第 5 版：偏好设置

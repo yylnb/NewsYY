@@ -96,21 +96,18 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
 
 export function BriefingConsole({
   apiBaseUrl,
-  defaultRecipientEmail,
   environmentLabel,
   dateLabel,
 }: {
   apiBaseUrl: string;
-  defaultRecipientEmail: string;
   environmentLabel: string;
   dateLabel: string;
 }) {
-  const [recipientEmail, setRecipientEmail] = useState(defaultRecipientEmail);
   const [status, setStatus] = useState<SendBriefStatus>("idle");
   const [result, setResult] = useState<SendBriefResponse | null>(null);
   const [brief, setBrief] = useState<DailyBrief>(INITIAL_BRIEF);
   const [inlineError, setInlineError] = useState("");
-  const [authEmail, setAuthEmail] = useState(defaultRecipientEmail);
+  const [authEmail, setAuthEmail] = useState("");
   const [loginCode, setLoginCode] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -163,16 +160,13 @@ export function BriefingConsole({
     setInlineError("");
     setResult(null);
 
-    const targetEmail = user?.email ?? recipientEmail;
-
-    if (!targetEmail.trim()) {
-      setInlineError("请输入收件邮箱");
+    if (!user) {
+      setInlineError("请先登录后再发送晨报。");
       return;
     }
 
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailPattern.test(targetEmail.trim())) {
-      setInlineError("邮箱格式不合法");
+    if (!authToken) {
+      setInlineError("登录会话已失效，请重新登录。");
       return;
     }
 
@@ -189,9 +183,9 @@ export function BriefingConsole({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify({ recipientEmail: targetEmail }),
+        body: JSON.stringify({}),
       });
 
       progressTimers.forEach((timer) => window.clearTimeout(timer));
@@ -234,7 +228,6 @@ export function BriefingConsole({
 
       setUser(payload.user);
       setPreferences(payload.user.preferences);
-      setRecipientEmail(payload.user.email);
       setAuthEmail(payload.user.email);
       setAuthMessage("已恢复登录会话。");
     } catch {
@@ -295,7 +288,6 @@ export function BriefingConsole({
       setAuthToken(payload.token);
       setUser(payload.user);
       setPreferences(payload.user.preferences);
-      setRecipientEmail(payload.user.email);
       setLoginCode("");
       setCodeRequested(false);
       setAuthStatus("idle");
@@ -328,7 +320,6 @@ export function BriefingConsole({
       setAuthToken(payload.token);
       setUser(payload.user);
       setPreferences(payload.user.preferences);
-      setRecipientEmail(payload.user.email);
       setLoginPassword("");
       setAuthStatus("idle");
       setAuthMessage("密码登录成功。");
@@ -632,7 +623,6 @@ export function BriefingConsole({
                     className="text-input state-transition"
                     type="email"
                     value={user.email}
-                    onChange={(event) => setRecipientEmail(event.target.value)}
                     autoComplete="email"
                     disabled
                   />
@@ -669,33 +659,7 @@ export function BriefingConsole({
               </div>
             </section>
           </section>
-        ) : (
-          <section className="glass-panel quiet-test-panel">
-            <details>
-              <summary>开发测试入口</summary>
-              <form className="recipient-form" onSubmit={handleSubmit}>
-                <label className="stack-sm" htmlFor="recipient-email">
-                  <span className="field-label">测试收件邮箱</span>
-                  <input
-                    id="recipient-email"
-                    className="text-input state-transition"
-                    type="email"
-                    value={recipientEmail}
-                    onChange={(event) => setRecipientEmail(event.target.value)}
-                    placeholder="name@example.com"
-                    autoComplete="email"
-                  />
-                </label>
-                <p className="helper-text" data-status={inlineError ? "error" : "idle"}>
-                  {inlineError || "未登录测试发送仍然保留，但首页主流程会优先引导用户注册邮箱。"}
-                </p>
-                <button type="submit" className="secondary-button state-transition" disabled={isPending(status)}>
-                  {isPending(status) ? "正在发送" : "发送测试晨报"}
-                </button>
-              </form>
-            </details>
-          </section>
-        )}
+        ) : null}
 
         <section className="glass-panel brief-preview outcome-preview stack-md" id="sample">
           <div className="outcome-header">

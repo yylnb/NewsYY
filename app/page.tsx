@@ -1,7 +1,6 @@
 import { BriefingConsole } from "@/components/BriefingConsole";
 import {
   getAppEnvironmentLabel,
-  getDefaultRecipientEmail,
   getPublicApiBaseUrl,
 } from "@/lib/config/env";
 
@@ -17,7 +16,6 @@ export default function HomePage() {
   return (
     <BriefingConsole
       apiBaseUrl={getPublicApiBaseUrl()}
-      defaultRecipientEmail={getDefaultRecipientEmail()}
       environmentLabel={getAppEnvironmentLabel()}
       dateLabel={dateLabel}
     />

@@ -280,32 +280,37 @@ export function createBackendServer() {
       }
 
       if (request.method === "POST" && requestUrl.pathname === "/api/send-brief") {
-        const body = (await readJsonBody(request)) as { recipientEmail?: string } | null;
         const authHeader = readHeader(request, "authorization");
 
-        if (authHeader) {
-          const user = await authenticateSession(authHeader);
-
-          if (user.subscriptionStatus !== "active") {
-            return sendJson(response, 403, {
-              ok: false,
-              runId: "subscription_paused",
-              status: "failed",
-              failedStep: "validate",
-              errorCode: "UNKNOWN_ERROR",
-              message: "当前用户已暂停订阅，请先启用订阅后再发送。",
-            });
-          }
-
-          const result = await sendDailyBrief(user.email, {
-            userId: user.id,
-            preferences: user.preferences,
-            unsubscribeUrl: createUnsubscribeUrl(user.unsubscribeToken),
+        if (!authHeader) {
+          return sendJson(response, 401, {
+            ok: false,
+            runId: "auth_required",
+            status: "failed",
+            failedStep: "validate",
+            errorCode: "UNKNOWN_ERROR",
+            message: "请先登录后再发送晨报。",
           });
-          return sendJson(response, result.ok ? 200 : 400, result);
         }
 
-        const result = await sendDailyBrief(body?.recipientEmail ?? "");
+        const user = await authenticateSession(authHeader);
+
+        if (user.subscriptionStatus !== "active") {
+          return sendJson(response, 403, {
+            ok: false,
+            runId: "subscription_paused",
+            status: "failed",
+            failedStep: "validate",
+            errorCode: "UNKNOWN_ERROR",
+            message: "当前用户已暂停订阅，请先启用订阅后再发送。",
+          });
+        }
+
+        const result = await sendDailyBrief(user.email, {
+          userId: user.id,
+          preferences: user.preferences,
+          unsubscribeUrl: createUnsubscribeUrl(user.unsubscribeToken),
+        });
         return sendJson(response, result.ok ? 200 : 400, result);
       }
 

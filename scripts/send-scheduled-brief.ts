@@ -117,13 +117,13 @@ export async function runScheduledBriefSend(): Promise<ScheduledSendResult> {
     };
   }
 
-  return sendScheduledBriefToRecipient({
+  return {
+    ok: true,
+    status: "completed",
     date,
-    recipientEmail: getScheduledRecipientEmail(),
-    currentBeijingMinutes,
-    maxAttempts,
-    retryDelayMs,
-  });
+    recipients: 0,
+    results: [],
+  };
 }
 
 async function sendScheduledBriefToRecipient({
@@ -241,17 +241,6 @@ async function sendScheduledBriefToRecipient({
     attempts: attemptsUsed,
     lastError,
   };
-}
-
-function getScheduledRecipientEmail() {
-  const email =
-    process.env.SCHEDULED_RECIPIENT_EMAIL?.trim() || process.env.TEST_RECIPIENT_EMAIL?.trim();
-
-  if (!email) {
-    throw new Error("缺少 SCHEDULED_RECIPIENT_EMAIL 或 TEST_RECIPIENT_EMAIL");
-  }
-
-  return email;
 }
 
 function readPositiveInt(value: string | undefined, fallback: number) {
