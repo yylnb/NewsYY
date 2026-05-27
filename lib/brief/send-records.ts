@@ -87,6 +87,7 @@ export async function listSendRecords(
   limit = 20,
   filters?: {
     status?: string;
+    userId?: string;
   },
 ): Promise<SendRecordSummary[]> {
   if (!hasDatabaseConnectionString()) {
@@ -97,6 +98,7 @@ export async function listSendRecords(
   const records = await prisma.sendRecord.findMany({
     where: {
       ...(filters?.status ? { status: filters.status } : {}),
+      ...(filters?.userId ? { userId: filters.userId } : {}),
     },
     orderBy: {
       requestedAt: "desc",
@@ -105,6 +107,12 @@ export async function listSendRecords(
   });
 
   return records.map(toSendRecordSummary);
+}
+
+export async function listUserSendRecords(userId: string, limit = 20): Promise<SendRecordSummary[]> {
+  return listSendRecords(limit, {
+    userId,
+  });
 }
 
 export async function findSentRecordForRecipientOnBeijingDate(
@@ -185,6 +193,46 @@ export async function getSendRecord(runId: string): Promise<SendRecordDetail | n
     return null;
   }
 
+  return toSendRecordDetail(record);
+}
+
+export async function getUserSendRecord(runId: string, userId: string): Promise<SendRecordDetail | null> {
+  if (!hasDatabaseConnectionString()) {
+    return null;
+  }
+
+  const prisma = getPrismaClient();
+  const record = await prisma.sendRecord.findFirst({
+    where: {
+      runId,
+      userId,
+    },
+  });
+
+  if (!record) {
+    return null;
+  }
+
+  return toSendRecordDetail(record);
+}
+
+function toSendRecordDetail(record: {
+  id: string;
+  runId: string;
+  userId: string | null;
+  recipientEmail: string;
+  status: string;
+  generationStatus: string;
+  sendStatus: string;
+  failedStep: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  emailId: string | null;
+  requestedAt: Date;
+  completedAt: Date | null;
+  briefJson: Prisma.JsonValue | null;
+  searchMetaJson: Prisma.JsonValue | null;
+}): SendRecordDetail {
   return {
     id: record.id,
     runId: record.runId,

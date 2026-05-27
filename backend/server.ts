@@ -24,7 +24,13 @@ import {
 import { suggestPreferenceExpansion } from "../lib/auth/preference-suggestions.ts";
 import type { UserBriefPreferences } from "../lib/auth/types.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
-import { getSendRecord, hasDatabaseConnectionString, listSendRecords } from "../lib/brief/send-records.ts";
+import {
+  getSendRecord,
+  getUserSendRecord,
+  hasDatabaseConnectionString,
+  listSendRecords,
+  listUserSendRecords,
+} from "../lib/brief/send-records.ts";
 import { getBackendPublicUrl, getHealthChecks, getAllowedOrigins, getBackendPort } from "../lib/config/env.ts";
 
 type JsonBody = Record<string, unknown> | null;
@@ -162,8 +168,9 @@ export function createBackendServer() {
           });
         }
 
+        const user = await authenticateSession(readHeader(request, "authorization"));
         const limit = Number(requestUrl.searchParams.get("limit") ?? "20");
-        const records = await listSendRecords(Number.isFinite(limit) ? limit : 20);
+        const records = await listUserSendRecords(user.id, Number.isFinite(limit) ? limit : 20);
         return sendJson(response, 200, {
           ok: true,
           records,
@@ -179,7 +186,8 @@ export function createBackendServer() {
         }
 
         const runId = decodeURIComponent(requestUrl.pathname.replace("/api/send-records/", ""));
-        const record = await getSendRecord(runId);
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const record = await getUserSendRecord(runId, user.id);
 
         if (!record) {
           return sendJson(response, 404, {

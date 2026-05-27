@@ -258,9 +258,8 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
         </a>
         <nav className="nav-links" aria-label="主导航">
           <a href="/">发送台</a>
-          <a href="/preferences">偏好问卷</a>
+          <a href="/preferences">偏好设置</a>
           <a href="/history">发送记录</a>
-          <a href="/admin">管理后台</a>
         </nav>
         <span className="env-chip">{user ? "偏好设置" : "等待登录"}</span>
       </header>

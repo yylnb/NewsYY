@@ -423,10 +423,9 @@ export function BriefingConsole({
           <span>每日晨报</span>
         </a>
         <nav className="nav-links" aria-label="主导航">
-          <a href="#sample">成果预览</a>
-          {user ? <a href="/preferences">偏好设置</a> : null}
+          <a href="/">发送台</a>
+          <a href="/preferences">偏好设置</a>
           <a href="/history">发送记录</a>
-          <a href="/admin">管理后台</a>
         </nav>
         <span className="env-chip">{environmentLabel}</span>
       </header>

@@ -24,6 +24,7 @@ type RecordResponse =
     };
 
 export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
+  const [authToken, setAuthToken] = useState("");
   const [records, setRecords] = useState<SendRecordSummary[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
   const [selectedRecord, setSelectedRecord] = useState<SendRecordDetail | null>(null);
@@ -36,12 +37,31 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   );
 
   useEffect(() => {
+    const storedToken = window.localStorage.getItem("newsyy.authToken") ?? "";
+
+    if (!storedToken) {
+      setStatus("failed");
+      setMessage("请先在发送台登录，再查看自己的发送记录。");
+      return;
+    }
+
+    setAuthToken(storedToken);
+  }, []);
+
+  useEffect(() => {
+    if (!authToken) {
+      return;
+    }
+
     let cancelled = false;
 
     async function loadRecords() {
       try {
         setStatus("loading");
         const response = await fetch(toApiUrl(apiBaseUrl, "/api/send-records?limit=30"), {
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
           cache: "no-store",
         });
         const payload = (await response.json()) as RecordsResponse;
@@ -51,6 +71,10 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         }
 
         if (!payload.ok) {
+          if (response.status === 401) {
+            window.localStorage.removeItem("newsyy.authToken");
+            setAuthToken("");
+          }
           setStatus("failed");
           setMessage(payload.message);
           return;
@@ -73,10 +97,10 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     return () => {
       cancelled = true;
     };
-  }, [apiBaseUrl]);
+  }, [apiBaseUrl, authToken]);
 
   useEffect(() => {
-    if (!selectedSummary) {
+    if (!authToken || !selectedSummary) {
       setSelectedRecord(null);
       return;
     }
@@ -88,6 +112,9 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         const response = await fetch(
           toApiUrl(apiBaseUrl, `/api/send-records/${encodeURIComponent(selectedSummary.runId)}`),
           {
+            headers: {
+              Authorization: `Bearer ${authToken}`,
+            },
             cache: "no-store",
           },
         );
@@ -110,7 +137,7 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     return () => {
       cancelled = true;
     };
-  }, [apiBaseUrl, selectedSummary]);
+  }, [apiBaseUrl, authToken, selectedSummary]);
 
   return (
     <div className="app-shell app-frame">
@@ -121,8 +148,8 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         </a>
         <nav className="nav-links" aria-label="主导航">
           <a href="/">发送台</a>
+          <a href="/preferences">偏好设置</a>
           <a href="/history">发送记录</a>
-          <a href="/admin">管理后台</a>
         </nav>
         <span className="env-chip">{records.length} 条记录</span>
       </header>
@@ -168,8 +195,13 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
             ))}
 
             {!records.length && (
-              <div className="status-message" data-status={status === "failed" ? "error" : "warning"}>
+              <div className="status-message stack-sm" data-status={status === "failed" ? "error" : "warning"}>
                 {message}
+                {status === "failed" && !authToken ? (
+                  <a className="primary-button state-transition" href="/">
+                    返回发送台
+                  </a>
+                ) : null}
               </div>
             )}
           </div>

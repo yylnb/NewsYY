@@ -416,11 +416,6 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           <span className="brand-mark">晨</span>
           <span>每日晨报</span>
         </a>
-        <nav className="nav-links" aria-label="主导航">
-          <a href="/">发送台</a>
-          <a href="/history">历史记录</a>
-          <a href="/admin">管理后台</a>
-        </nav>
         <span className="env-chip">{adminToken ? "管理员已加载" : "等待令牌"}</span>
       </header>
 
