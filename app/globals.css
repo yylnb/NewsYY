@@ -269,13 +269,29 @@ body {
 
 .workspace-card-main {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 .workspace-card-actions {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
   margin-top: auto;
+}
+
+.preference-guidance {
+  background: rgb(255 249 238 / 0.52);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.preference-guidance p {
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.65;
+  margin: 0;
 }
 
 .preference-page {
@@ -657,7 +673,8 @@ body {
   align-self: stretch;
   display: flex;
   flex-direction: column;
-  padding: var(--space-5);
+  gap: var(--space-4);
+  padding: var(--space-4);
 }
 
 .outcome-preview {
@@ -1053,6 +1070,11 @@ a.secondary-button:hover {
   padding: 0;
 }
 
+.compact-progress {
+  gap: var(--space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .progress-step {
   align-items: center;
   background: rgb(255 249 238 / 0.56);
@@ -1065,7 +1087,10 @@ a.secondary-button:hover {
 }
 
 .compact-progress .progress-step {
+  gap: var(--space-2);
   grid-template-columns: auto 1fr;
+  min-height: 4.25rem;
+  padding: var(--space-2) var(--space-3);
 }
 
 .progress-step-badge {

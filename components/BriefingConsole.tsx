@@ -649,6 +649,11 @@ export function BriefingConsole({
                   <Detail label="内容风格" value={describeContentStyle(preferences.contentStyle)} />
                   <Detail label="定时发送" value={`每天 ${preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
                 </div>
+                <div className="preference-guidance">
+                  <p>当前偏好会同时影响定时发送和手动发送。</p>
+                  <p>主题决定晨报栏目，关键词只用于本地排序和写作提示。</p>
+                  <p>发送记录页会保留每次成功、失败和运行细节。</p>
+                </div>
               </div>
               <div className="button-row workspace-card-actions">
                 <a className="primary-button state-transition" href="/preferences">
