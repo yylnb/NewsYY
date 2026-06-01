@@ -40,8 +40,8 @@ const STEP_DEFINITIONS = [
 
 const INITIAL_BRIEF: DailyBrief = {
   date: "示例预览",
-  title: "AI、全球要闻与足球每日晨报",
-  openingSummary: "一封适合早上 3 分钟读完的邮件：先给你今日重点，再按 AI、全球要闻、足球拆成可快速扫读的条目。",
+  title: "AI、全球要闻与体育等个性化每日晨报",
+  openingSummary: "一封适合早上 3 分钟读完的邮件：先给你今日重点，再按 AI、全球要闻、体育等主题拆成可快速扫读的条目。",
   sections: [
     {
       key: "ai",
@@ -73,7 +73,7 @@ const INITIAL_BRIEF: DailyBrief = {
     },
     {
       key: "football",
-      title: "足球",
+      title: "体育",
       items: [
         {
           title: "足球、篮球、网球等赛程线索集中呈现",
@@ -460,7 +460,7 @@ export function BriefingConsole({
               每天早上，邮箱里只出现<em>真正该看</em>的重点
             </h1>
             <p>
-              AI、全球要闻和足球动态会被整理成一封轻量晨报。先留下邮箱，之后再用偏好把内容调成你想看的样子。
+              AI、全球要闻和体育等动态会被整理成一封轻量晨报。先留下邮箱，之后再用偏好把内容调成你想看的样子。
             </p>
             <div className="hero-actions">
               <a className="primary-button state-transition" href={user ? "#send" : "#signup"}>
@@ -649,10 +649,8 @@ export function BriefingConsole({
                   <Detail label="内容风格" value={describeContentStyle(preferences.contentStyle)} />
                   <Detail label="定时发送" value={`每天 ${preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
                 </div>
-                <div className="preference-guidance">
-                  <p>当前偏好会同时影响定时发送和手动发送。</p>
-                  <p>主题决定晨报栏目，关键词只用于本地排序和写作提示。</p>
-                  <p>发送记录页会保留每次成功、失败和运行细节。</p>
+                <div className="preference-visual" aria-hidden="true">
+                  <img src="/assets/brief-preferences.png" alt="" />
                 </div>
               </div>
               <div className="button-row workspace-card-actions">
@@ -696,7 +694,7 @@ export function BriefingConsole({
                     {inlineError ||
                       (quotaStatus === "failed"
                         ? "今日发送状态暂时读取失败，发送前后端仍会检查每日额度。"
-                        : "发送前会检查订阅状态和每日额度，暂停订阅或额度用完时不会发送邮件。")}
+                        : "")}
                   </p>
                   <button
                     type="submit"
@@ -728,7 +726,7 @@ export function BriefingConsole({
                 <div className="result-summary" aria-live="polite" data-status={result?.ok ? "success" : result ? "error" : "idle"}>
                   <span>{result ? (result.ok ? "发送成功" : "发送失败") : "等待发送"}</span>
                   <strong>{result ? (result.ok ? result.emailId : result.errorCode) : latestStatusLabel}</strong>
-                  <p>{result ? (result.ok ? `Run ID：${result.runId}` : result.message) : "发送后会在这里显示邮件 ID 和运行记录。"}</p>
+                  <p>{result ? (result.ok ? `Run ID：${result.runId}` : result.message) : ""}</p>
                 </div>
               </div>
             </section>
