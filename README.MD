@@ -285,6 +285,7 @@ cron / 手动执行 npm run send:scheduled
 - [Prompt 设计](docs/design/PROMPT_DESIGN.md)
 - [前端样式指南](docs/design/frontend-style.md)
 - [视觉设计记录](docs/design/STYLE_DESIGN-2.md)
+- [图片自然融合设计记录](docs/design/image-blending.md)
 - [Article Source Hub 参考](docs/article-source-hub/REFERENCE.md)
 
 开发流水：
