@@ -257,9 +257,25 @@ body {
 }
 
 .workspace-grid {
+  align-items: stretch;
   display: grid;
   gap: var(--space-6);
   grid-template-columns: minmax(0, 1.1fr) minmax(22rem, 0.9fr);
+}
+
+.workspace-grid > .glass-panel {
+  height: 100%;
+}
+
+.workspace-card-main {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.workspace-card-actions {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: auto;
 }
 
 .preference-page {
@@ -638,7 +654,9 @@ body {
 }
 
 .send-card {
-  align-self: start;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
   padding: var(--space-5);
 }
 
@@ -1016,6 +1034,8 @@ a.secondary-button:hover {
 }
 
 .preference-box {
+  display: flex;
+  flex-direction: column;
   padding: var(--space-5);
 }
 
@@ -1725,8 +1745,7 @@ a.secondary-button:hover {
     grid-template-columns: minmax(15rem, 0.42fr) minmax(0, 1fr);
   }
 
-  .history-list-panel,
-  .send-card {
+  .history-list-panel {
     position: sticky;
     top: 6.5rem;
   }

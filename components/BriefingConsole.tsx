@@ -483,9 +483,7 @@ export function BriefingConsole({
                 <p className="body-copy">{user.displayName ? `${user.displayName}，${user.email}` : user.email}</p>
                 <div className="preference-summary-grid">
                   <Detail label="连续订阅" value={formatSubscriptionStreak(user)} />
-                  <Detail label="定时发送" value={`每天 ${user.preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
-                  <Detail label="今日是否已发送晨报" value={sendQuota.hasSentToday ? "已发送" : "尚未发送"} />
-                  <Detail label="今日成功发送" value={formatSendQuota(sendQuota)} />
+                  <Detail label="发送时间" value={`${user.preferences.scheduledSendTime || "08:00"} 北京时间`} />
                 </div>
                 <div className="button-row">
                   <a className="primary-button state-transition" href="/account">
@@ -639,18 +637,20 @@ export function BriefingConsole({
         {user ? (
           <section className="workspace-grid">
             <section className="glass-panel preference-box stack-md" id="preferences">
-              <div className="section-heading">
-                <span className="section-kicker">Preferences</span>
-                <h2 className="section-title">偏好问卷已独立成页</h2>
-                <p className="body-copy">偏好设置现在按主题一页一页选择：先选大方向，再逐页选择板块和关键词。</p>
+              <div className="workspace-card-main">
+                <div className="section-heading">
+                  <span className="section-kicker">Preferences</span>
+                  <h2 className="section-title">偏好问卷已独立成页</h2>
+                  <p className="body-copy">偏好设置现在按主题一页一页选择：先选大方向，再逐页选择板块和关键词。</p>
+                </div>
+                <div className="preference-summary-grid">
+                  <Detail label="当前主题" value={selectedTopics.map((topic) => topic.title).join("，") || "未设置"} />
+                  <Detail label="关注关键词" value={selectedKeywords.slice(0, 12).join("，") || "未设置"} />
+                  <Detail label="内容风格" value={describeContentStyle(preferences.contentStyle)} />
+                  <Detail label="定时发送" value={`每天 ${preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
+                </div>
               </div>
-              <div className="preference-summary-grid">
-                <Detail label="当前主题" value={selectedTopics.map((topic) => topic.title).join("，") || "未设置"} />
-                <Detail label="关注关键词" value={selectedKeywords.slice(0, 12).join("，") || "未设置"} />
-                <Detail label="内容风格" value={describeContentStyle(preferences.contentStyle)} />
-                <Detail label="定时发送" value={`每天 ${preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
-              </div>
-              <div className="button-row">
+              <div className="button-row workspace-card-actions">
                 <a className="primary-button state-transition" href="/preferences">
                   打开偏好问卷
                 </a>
@@ -661,67 +661,70 @@ export function BriefingConsole({
             </section>
 
             <section className="glass-panel send-card stack-md" id="send">
-              <div className="section-heading">
-                <span className="section-kicker">Send</span>
-                <h2 className="section-title">手动发送今日晨报</h2>
-                <p className="body-copy">
-                  系统会按固定时间自动发送；这里用于临时补发或测试，也计入每日 {sendQuota.limit} 封成功发送额度。
-                </p>
+              <div className="workspace-card-main">
+                <div className="section-heading">
+                  <span className="section-kicker">Send</span>
+                  <h2 className="section-title">手动发送今日晨报</h2>
+                  <p className="body-copy">
+                    系统会按固定时间自动发送；这里用于临时补发或测试，也计入每日 {sendQuota.limit} 封成功发送额度。
+                  </p>
+                </div>
+                <div className="preference-summary-grid">
+                  <Detail label="定时发送" value={`每天 ${preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
+                  <Detail label="今日是否已发送晨报" value={sendQuota.hasSentToday ? "已发送" : "尚未发送"} />
+                  <Detail label="今日成功发送" value={formatSendQuota(sendQuota)} />
+                  <Detail label="今日剩余额度" value={quotaStatus === "loading" ? "读取中" : `${sendQuota.remaining} 封`} />
+                </div>
+                <form className="recipient-form" onSubmit={handleSubmit}>
+                  <label className="stack-sm" htmlFor="recipient-email">
+                    <span className="field-label">当前用户邮箱</span>
+                    <input
+                      id="recipient-email"
+                      className="text-input state-transition"
+                      type="email"
+                      value={user.email}
+                      autoComplete="email"
+                      disabled
+                    />
+                  </label>
+                  <p className="helper-text" data-status={inlineError ? "error" : "idle"} id="recipient-help">
+                    {inlineError ||
+                      (quotaStatus === "failed"
+                        ? "今日发送状态暂时读取失败，发送前后端仍会检查每日额度。"
+                        : "发送前会检查订阅状态和每日额度，暂停订阅或额度用完时不会发送邮件。")}
+                  </p>
+                  <button
+                    type="submit"
+                    className="primary-button state-transition"
+                    disabled={manualSendDisabled}
+                    aria-busy={isPending(status)}
+                  >
+                    {isPending(status)
+                      ? "正在发送"
+                      : sendQuota.remaining <= 0
+                        ? "今日额度已用完"
+                        : "手动发送今日晨报"}
+                  </button>
+                </form>
               </div>
-              <div className="preference-summary-grid">
-                <Detail label="定时发送" value={`每天 ${preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
-                <Detail label="今日是否已发送晨报" value={sendQuota.hasSentToday ? "已发送" : "尚未发送"} />
-                <Detail label="今日成功发送" value={formatSendQuota(sendQuota)} />
-                <Detail label="今日剩余额度" value={quotaStatus === "loading" ? "读取中" : `${sendQuota.remaining} 封`} />
-              </div>
-              <form className="recipient-form" onSubmit={handleSubmit}>
-                <label className="stack-sm" htmlFor="recipient-email">
-                  <span className="field-label">当前用户邮箱</span>
-                  <input
-                    id="recipient-email"
-                    className="text-input state-transition"
-                    type="email"
-                    value={user.email}
-                    autoComplete="email"
-                    disabled
-                  />
-                </label>
-                <p className="helper-text" data-status={inlineError ? "error" : "idle"} id="recipient-help">
-                  {inlineError ||
-                    (quotaStatus === "failed"
-                      ? "今日发送状态暂时读取失败，发送前后端仍会检查每日额度。"
-                      : "发送前会检查订阅状态和每日额度，暂停订阅或额度用完时不会发送邮件。")}
-                </p>
-                <button
-                  type="submit"
-                  className="primary-button state-transition"
-                  disabled={manualSendDisabled}
-                  aria-busy={isPending(status)}
-                >
-                  {isPending(status)
-                    ? "正在发送"
-                    : sendQuota.remaining <= 0
-                      ? "今日额度已用完"
-                      : "手动发送今日晨报"}
-                </button>
-              </form>
+              <div className="workspace-card-actions">
+                <ol className="progress-list compact-progress">
+                  {progressStates.map((step, index) => (
+                    <li key={step.label} className="progress-step state-transition" data-state={step.state}>
+                      <span className="progress-step-badge">{index + 1}</span>
+                      <div>
+                        <p className="progress-step-title">{step.copy}</p>
+                        <p className="progress-step-copy">{step.state}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
 
-              <ol className="progress-list compact-progress">
-                {progressStates.map((step, index) => (
-                  <li key={step.label} className="progress-step state-transition" data-state={step.state}>
-                    <span className="progress-step-badge">{index + 1}</span>
-                    <div>
-                      <p className="progress-step-title">{step.copy}</p>
-                      <p className="progress-step-copy">{step.state}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-
-              <div className="result-summary" aria-live="polite" data-status={result?.ok ? "success" : result ? "error" : "idle"}>
-                <span>{result ? (result.ok ? "发送成功" : "发送失败") : "等待发送"}</span>
-                <strong>{result ? (result.ok ? result.emailId : result.errorCode) : latestStatusLabel}</strong>
-                <p>{result ? (result.ok ? `Run ID：${result.runId}` : result.message) : "发送后会在这里显示邮件 ID 和运行记录。"}</p>
+                <div className="result-summary" aria-live="polite" data-status={result?.ok ? "success" : result ? "error" : "idle"}>
+                  <span>{result ? (result.ok ? "发送成功" : "发送失败") : "等待发送"}</span>
+                  <strong>{result ? (result.ok ? result.emailId : result.errorCode) : latestStatusLabel}</strong>
+                  <p>{result ? (result.ok ? `Run ID：${result.runId}` : result.message) : "发送后会在这里显示邮件 ID 和运行记录。"}</p>
+                </div>
               </div>
             </section>
           </section>
