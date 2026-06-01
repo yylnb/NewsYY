@@ -17,10 +17,10 @@ NewsYY-v2 负责最终用户体验：
 
 ## 当前能力
 
-- 手动发送：在首页触发今日晨报发送。
+- 手动发送：在首页触发今日晨报发送，并按用户限制每日成功发送 2 封，避免误触和重复测试造成邮件轰炸。
 - AI 生成：优先基于 Article Source Hub 入库素材生成稳定 JSON，再渲染为邮件内容。
 - 邮件投递：通过 Resend 发送 HTML 邮件。
-- 用户系统：邮箱验证码登录、密码登录、会话 token、订阅启停和退订链接。
+- 用户系统：邮箱验证码登录、密码登录、会话 token、账号管理、订阅启停和退订链接。
 - 偏好设置：细主题、按主题拆分的预设关键词/自定义关键词、排除词、内容风格、常看来源。
 - 定时发送：`npm run send:scheduled` 支持按用户设定时间发送、失败重试和同日去重。
 - 历史记录：查看最近发送、失败阶段、错误码、邮件 ID 和晨报内容。
@@ -65,6 +65,7 @@ npm run dev:all
 - 首页：`http://localhost:3000`
 - 历史页：`http://localhost:3000/history`
 - 偏好页：`http://localhost:3000/preferences`
+- 账号管理页：`http://localhost:3000/account`
 - 后台页：`http://localhost:3000/admin`
 - 后端：`http://localhost:3001`
 - 健康检查：`http://localhost:3001/api/health`
@@ -224,8 +225,10 @@ cron / 手动执行 npm run send:scheduled
 - `POST /api/send-brief`
 - `GET /api/send-records`
 - `GET /api/send-records/:runId`
+- `GET /api/send-quota`
 
 普通发送记录接口必须携带普通用户会话 `Authorization: Bearer <token>`，只返回当前 `userId` 绑定的记录；旧的未绑定记录只在管理后台可见。
+`GET /api/send-quota` 返回当前用户当天北京时间内的成功发送数量、每日上限和剩余额度；首页手动发送按钮会按这个额度禁用，后端 `POST /api/send-brief` 仍会做最终拦截。
 
 认证和用户：
 
@@ -234,6 +237,9 @@ cron / 手动执行 npm run send:scheduled
 - `POST /api/auth/login-password`
 - `POST /api/auth/set-password`
 - `GET /api/me`
+- `POST /api/account/profile`
+- `POST /api/account/email/request-code`
+- `POST /api/account/email/confirm`
 - `POST /api/subscription`
 - `GET /api/unsubscribe?token=...`
 

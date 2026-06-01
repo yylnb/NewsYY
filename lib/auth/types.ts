@@ -22,7 +22,9 @@ export type UserBriefPreferences = {
 export type PublicUser = {
   id: string;
   email: string;
+  displayName: string | null;
   subscriptionStatus: SubscriptionStatus;
+  subscriptionActivatedAt: string | null;
   unsubscribeToken: string;
   preferences: UserBriefPreferences;
   hasPassword: boolean;
@@ -64,6 +66,21 @@ export type SetPasswordResponse =
       ok: false;
       message: string;
     };
+
+export type AccountProfileResponse = SetPasswordResponse;
+
+export type RequestEmailChangeCodeResponse =
+  | {
+      ok: true;
+      message: string;
+      debugCode?: string;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type ConfirmEmailChangeResponse = SetPasswordResponse;
 
 export type MeResponse =
   | {

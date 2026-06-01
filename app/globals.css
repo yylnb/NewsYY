@@ -109,6 +109,10 @@ body {
   color: var(--text-primary);
 }
 
+.nav-links a[data-current="true"] {
+  color: var(--color-tech);
+}
+
 .env-chip {
   background: rgb(244 234 216 / 0.58);
   border: 1px solid var(--border-subtle);
@@ -939,10 +943,69 @@ a.secondary-button:hover {
   color: var(--text-primary);
 }
 
+.danger-button {
+  align-items: center;
+  background: rgb(137 27 47 / 0.08);
+  border: 1px solid rgb(137 27 47 / 0.34);
+  border-radius: var(--radius-sm);
+  color: var(--color-danger);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-5);
+}
+
+.danger-button:hover:enabled {
+  background: rgb(137 27 47 / 0.14);
+  transform: translateY(-1px);
+}
+
+.danger-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
 .button-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
+}
+
+.modal-backdrop {
+  align-items: center;
+  background: rgb(21 21 21 / 0.36);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: var(--space-5);
+  position: fixed;
+  z-index: 30;
+}
+
+.confirm-dialog {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 30rem;
+  padding: var(--space-6);
+  width: min(100%, 30rem);
+}
+
+.account-page {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.account-grid {
+  align-items: start;
+  display: grid;
+  gap: var(--space-6);
+}
+
+.account-panel {
+  padding: var(--space-5);
 }
 
 .account-box {
@@ -1650,6 +1713,10 @@ a.secondary-button:hover {
 }
 
 @media (min-width: 1024px) {
+  .account-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .history-grid {
     grid-template-columns: minmax(20rem, 0.85fr) minmax(0, 1.35fr);
   }
@@ -1773,6 +1840,7 @@ a.secondary-button:hover {
   }
 
   .signup-card,
+  .account-panel,
   .preference-box,
   .send-card,
   .brief-preview,

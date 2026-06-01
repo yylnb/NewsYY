@@ -19,6 +19,7 @@ import {
   type BriefTopic,
 } from "@/lib/brief/topic-config";
 import { getTopicKeywordLabel } from "@/lib/brief/keyword-source-config";
+import { UserNav } from "@/components/UserNav";
 
 const DEFAULT_PREFERENCES: UserBriefPreferences = {
   topicPreset: encodeTopicPreset(["ai", "global_news", "football"]),
@@ -251,18 +252,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
 
   return (
     <div className="app-shell app-frame product-frame">
-      <header className="site-nav glass-panel">
-        <a className="brand-lockup" href="/">
-          <span className="brand-mark">晨</span>
-          <span>每日晨报</span>
-        </a>
-        <nav className="nav-links" aria-label="主导航">
-          <a href="/">发送台</a>
-          <a href="/preferences">偏好设置</a>
-          <a href="/history">发送记录</a>
-        </nav>
-        <span className="env-chip">{user ? "偏好设置" : "等待登录"}</span>
-      </header>
+      <UserNav statusLabel={user ? "偏好设置" : "等待登录"} />
 
       <main className="preference-page">
         <section className="page-intro">

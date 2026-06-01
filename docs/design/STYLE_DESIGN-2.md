@@ -85,7 +85,7 @@
 ## 4. 组件语言（可复用）
 
 - 导航：`site-nav` + `brand-lockup` + `env-chip`
-- 普通用户页面导航统一为「发送台 / 偏好设置 / 发送记录」；`/admin` 保留地址和令牌鉴权，但不在普通导航里显式暴露。
+- 普通用户页面导航统一为「首页 / 偏好设置 / 发送记录 / 账号管理」；`/admin` 保留地址和令牌鉴权，但不在普通导航里显式暴露。
 - 玻璃面板：`glass-panel`（与 `.panel` 同样式基底）
 - 分段按钮：`segmented-grid` + `segment-button`（替代 `<select>`，更 user-friendly）
 - 卡片装饰：顶部短线（`::before`）+ 章戳（outcome stamp）

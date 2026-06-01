@@ -213,7 +213,7 @@
 
 目标：从单人测试工具升级为多用户产品。
 
-开发状态：已开始。当前先实现邮箱验证码登录、用户表、会话 token、订阅状态，以及发送记录与用户的绑定；定时任务在发现数据库中有启用订阅的用户时，会优先按用户列表逐个发送，未发现用户时继续回退到第三版固定收件人。
+开发状态：已落地并继续增强。当前已实现邮箱验证码登录、密码登录、账号管理、会话 token、订阅状态，以及发送记录与用户的绑定；定时任务只扫描启用订阅的用户。
 
 ### 阶段 4.1：邮箱登录
 
@@ -232,7 +232,13 @@
 
 - 获取验证码：`POST /api/auth/request-code`
 - 验证登录：`POST /api/auth/verify-code`
+- 密码登录：`POST /api/auth/login-password`
+- 设置或更新密码：`POST /api/auth/set-password`
 - 当前用户：`GET /api/me`
+- 账号管理页面：`/account`
+- 修改昵称：`POST /api/account/profile`
+- 请求新邮箱验证码：`POST /api/account/email/request-code`
+- 确认更换绑定邮箱：`POST /api/account/email/confirm`
 - 前端首页已增加登录面板；mock 模式下验证码会直接返回，方便本地验证。
 - 验证码邮件优先使用 `VERIFY_EMAIL_FROM`，未配置时回退旧的 `EMAIL_FROM`。
 
@@ -252,7 +258,11 @@
 当前策略：
 
 - 用户表字段 `subscriptionStatus` 使用 `active` / `paused`。
+- 用户表字段 `subscriptionActivatedAt` 记录本轮连续订阅开始时间。
+- 暂停订阅或通过退订链接暂停时会清空 `subscriptionActivatedAt`，重新启用订阅时从当前时间重新计算连续订阅天数。
+- 首页暂停订阅前必须显示站内确认弹窗，提示暂停后不会再收到定时晨报，且连续订阅天数会清零。
 - 登录用户手动发送前会检查订阅状态。
+- 登录用户手动发送前会检查当日成功发送额度；当前每个用户每天最多成功手动发送 2 封，额度用完时首页按钮禁用，后端仍返回 `DAILY_SEND_LIMIT_REACHED` 做最终保护。
 - 普通 `/history` 和 `/api/send-records*` 必须使用普通用户会话，只展示当前 `userId` 绑定的发送记录；未绑定旧记录只在后台可见。
 - 定时脚本只选择 `active` 用户，并按用户 `scheduledSendTime` 判断是否到点；没有 active 用户时直接结束，不再给固定测试邮箱发送。
 - 邮件模板支持退订链接，访问 `/api/unsubscribe?token=...` 后会把用户状态改为 `paused`。
@@ -351,7 +361,7 @@
 当前策略：
 
 - 管理后台使用 `.env` 中的 `ADMIN_API_TOKEN` 作为独立管理员令牌，不复用普通用户登录态。
-- `/admin` 地址保留，但不再出现在普通用户顶部导航里；普通页面导航统一为“发送台 / 偏好设置 / 发送记录”。
+- `/admin` 地址保留，但不再出现在普通用户顶部导航里；普通页面导航统一为“首页 / 偏好设置 / 发送记录 / 账号管理”。
 - 后台概览直接聚合现有 `User` 与 `SendRecord`，不新增 Prisma 迁移，降低上线阻力。
 - 失败日志先按 `SendRecord.status=failed` 与 `errorCode` 聚合，优先解决“能看见、能定位、能重发”。
 - 已评分文章通过主后端代理 Article Source Hub，前端不直接持有 Hub API key；页面只读展示总分和维度分，不提供修改评分入口。

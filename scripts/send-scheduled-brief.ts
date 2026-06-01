@@ -5,7 +5,9 @@ import type { UserBriefPreferences } from "../lib/auth/types.ts";
 import { getBeijingDate, getBeijingMinutesOfDay } from "../lib/brief/date.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import {
-  findSentRecordForRecipientOnBeijingDate,
+  DAILY_SUCCESSFUL_SEND_LIMIT,
+  findSuccessfulUserSendOnBeijingDateSinceMinute,
+  getUserDailySendQuota,
   hasDatabaseConnectionString,
 } from "../lib/brief/send-records.ts";
 import type { SendBriefErrorResponse, SendBriefResponse } from "../lib/brief/types.ts";
@@ -19,6 +21,16 @@ type ScheduledRecipientResult =
       date: string;
       recipientEmail: string;
       existingRunId: string;
+      userId?: string;
+    }
+  | {
+      ok: true;
+      status: "skipped";
+      reason: "daily_limit_reached";
+      date: string;
+      recipientEmail: string;
+      sentCount: number;
+      limit: number;
       userId?: string;
     }
   | {
@@ -147,21 +159,25 @@ async function sendScheduledBriefToRecipient({
 }): Promise<ScheduledRecipientResult> {
   const idempotencyKey = createScheduledIdempotencyKey(date, recipientEmail);
   const scheduledSendTime = normalizeScheduledSendTime(preferences?.scheduledSendTime);
-  const existingRecord = await findSentRecordForRecipientOnBeijingDate(recipientEmail, date);
+  const scheduledSendMinute = scheduledSendTimeToMinutes(scheduledSendTime);
+  const quota = userId
+    ? await getUserDailySendQuota(userId, date)
+    : { sentCount: 0, limit: DAILY_SUCCESSFUL_SEND_LIMIT };
 
-  if (existingRecord) {
+  if (quota.sentCount >= DAILY_SUCCESSFUL_SEND_LIMIT) {
     return {
       ok: true,
       status: "skipped",
-      reason: "already_sent",
+      reason: "daily_limit_reached",
       date,
       recipientEmail,
       userId,
-      existingRunId: existingRecord.runId,
+      sentCount: quota.sentCount,
+      limit: quota.limit,
     };
   }
 
-  if (currentBeijingMinutes < scheduledSendTimeToMinutes(scheduledSendTime)) {
+  if (currentBeijingMinutes < scheduledSendMinute) {
     return {
       ok: true,
       status: "skipped",
@@ -173,14 +189,49 @@ async function sendScheduledBriefToRecipient({
     };
   }
 
+  const scheduledRecord = userId
+    ? await findSuccessfulUserSendOnBeijingDateSinceMinute(userId, date, scheduledSendMinute)
+    : null;
+
+  if (scheduledRecord) {
+    return {
+      ok: true,
+      status: "skipped",
+      reason: "already_sent",
+      date,
+      recipientEmail,
+      userId,
+      existingRunId: scheduledRecord.runId,
+    };
+  }
+
   let lastError: SendBriefErrorResponse | null = null;
   let attemptsUsed = 0;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     attemptsUsed = attempt;
-    const duplicateRecord = await findSentRecordForRecipientOnBeijingDate(recipientEmail, date);
+    const currentQuota = userId
+      ? await getUserDailySendQuota(userId, date)
+      : { sentCount: 0, limit: DAILY_SUCCESSFUL_SEND_LIMIT };
 
-    if (duplicateRecord) {
+    if (currentQuota.sentCount >= DAILY_SUCCESSFUL_SEND_LIMIT) {
+      return {
+        ok: true,
+        status: "skipped",
+        reason: "daily_limit_reached",
+        date,
+        recipientEmail,
+        userId,
+        sentCount: currentQuota.sentCount,
+        limit: currentQuota.limit,
+      };
+    }
+
+    const duplicateScheduledRecord = userId
+      ? await findSuccessfulUserSendOnBeijingDateSinceMinute(userId, date, scheduledSendMinute)
+      : null;
+
+    if (duplicateScheduledRecord) {
       return {
         ok: true,
         status: "skipped",
@@ -188,7 +239,7 @@ async function sendScheduledBriefToRecipient({
         date,
         recipientEmail,
         userId,
-        existingRunId: duplicateRecord.runId,
+        existingRunId: duplicateScheduledRecord.runId,
       };
     }
 

@@ -14,11 +14,14 @@ import {
 import {
   AuthError,
   authenticateSession,
+  confirmUserEmailChange,
   loginWithPassword,
   requestEmailLoginCode,
+  requestUserEmailChangeCode,
   setUserPassword,
   setUserSubscriptionStatus,
   unsubscribeByToken,
+  updateUserProfile,
   updateUserBriefPreferences,
   verifyEmailLoginCode,
 } from "../lib/auth/service.ts";
@@ -26,12 +29,15 @@ import { suggestPreferenceExpansion } from "../lib/auth/preference-suggestions.t
 import type { UserBriefPreferences } from "../lib/auth/types.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import {
+  DAILY_SUCCESSFUL_SEND_LIMIT,
+  getUserDailySendQuota,
   getSendRecord,
   getUserSendRecord,
   hasDatabaseConnectionString,
   listSendRecords,
   listUserSendRecords,
 } from "../lib/brief/send-records.ts";
+import { getBeijingDate } from "../lib/brief/date.ts";
 import { getBackendPublicUrl, getHealthChecks, getAllowedOrigins, getBackendPort } from "../lib/config/env.ts";
 
 type JsonBody = Record<string, unknown> | null;
@@ -88,6 +94,38 @@ export function createBackendServer() {
           ok: true,
           user: updatedUser,
           message: "密码已设置，之后可以使用邮箱和密码登录。",
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/account/profile") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const body = (await readJsonBody(request)) as { displayName?: string } | null;
+        const updatedUser = await updateUserProfile(user.id, body?.displayName ?? "");
+        return sendJson(response, 200, {
+          ok: true,
+          user: updatedUser,
+          message: "账号资料已更新。",
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/account/email/request-code") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const body = (await readJsonBody(request)) as { email?: string } | null;
+        const result = await requestUserEmailChangeCode(user.id, body?.email ?? "");
+        return sendJson(response, 200, {
+          ok: true,
+          ...result,
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/account/email/confirm") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const body = (await readJsonBody(request)) as { email?: string; code?: string } | null;
+        const updatedUser = await confirmUserEmailChange(user.id, body?.email ?? "", body?.code ?? "");
+        return sendJson(response, 200, {
+          ok: true,
+          user: updatedUser,
+          message: "绑定邮箱已更新。",
         });
       }
 
@@ -175,6 +213,22 @@ export function createBackendServer() {
         return sendJson(response, 200, {
           ok: true,
           records,
+        });
+      }
+
+      if (request.method === "GET" && requestUrl.pathname === "/api/send-quota") {
+        if (!hasDatabaseConnectionString()) {
+          return sendJson(response, 503, {
+            ok: false,
+            message: "后端进程未加载 DATABASE_URL，请重启后端服务。",
+          });
+        }
+
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const quota = await getUserDailySendQuota(user.id, getBeijingDate());
+        return sendJson(response, 200, {
+          ok: true,
+          ...quota,
         });
       }
 
@@ -319,6 +373,18 @@ export function createBackendServer() {
             failedStep: "validate",
             errorCode: "UNKNOWN_ERROR",
             message: "当前用户已暂停订阅，请先启用订阅后再发送。",
+          });
+        }
+
+        const quota = await getUserDailySendQuota(user.id, getBeijingDate());
+        if (quota.sentCount >= DAILY_SUCCESSFUL_SEND_LIMIT) {
+          return sendJson(response, 429, {
+            ok: false,
+            runId: "daily_limit_reached",
+            status: "failed",
+            failedStep: "validate",
+            errorCode: "DAILY_SEND_LIMIT_REACHED",
+            message: `今日已成功发送 ${DAILY_SUCCESSFUL_SEND_LIMIT} 封晨报，明天可继续发送。`,
           });
         }
 

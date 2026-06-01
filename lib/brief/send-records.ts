@@ -10,6 +10,16 @@ import type {
 import { getPrismaClient } from "../db/prisma.ts";
 import { getBeijingDateUtcRange } from "./date.ts";
 
+export const DAILY_SUCCESSFUL_SEND_LIMIT = 2;
+
+export type DailySendQuota = {
+  date: string;
+  sentCount: number;
+  limit: number;
+  remaining: number;
+  hasSentToday: boolean;
+};
+
 export async function createSendRecord(runId: string, recipientEmail: string, userId?: string) {
   if (!hasDatabaseConnectionString()) {
     return;
@@ -113,6 +123,68 @@ export async function listUserSendRecords(userId: string, limit = 20): Promise<S
   return listSendRecords(limit, {
     userId,
   });
+}
+
+export async function getUserDailySendQuota(userId: string, date: string): Promise<DailySendQuota> {
+  const sentCount = await countSuccessfulUserSendsOnBeijingDate(userId, date);
+  const remaining = Math.max(0, DAILY_SUCCESSFUL_SEND_LIMIT - sentCount);
+
+  return {
+    date,
+    sentCount,
+    limit: DAILY_SUCCESSFUL_SEND_LIMIT,
+    remaining,
+    hasSentToday: sentCount > 0,
+  };
+}
+
+export async function countSuccessfulUserSendsOnBeijingDate(userId: string, date: string) {
+  if (!hasDatabaseConnectionString()) {
+    return 0;
+  }
+
+  const prisma = getPrismaClient();
+  const { start, end } = getBeijingDateUtcRange(date);
+
+  return prisma.sendRecord.count({
+    where: {
+      userId,
+      status: "sent",
+      requestedAt: {
+        gte: start,
+        lt: end,
+      },
+    },
+  });
+}
+
+export async function findSuccessfulUserSendOnBeijingDateSinceMinute(
+  userId: string,
+  date: string,
+  minuteOfDay: number,
+): Promise<SendRecordSummary | null> {
+  if (!hasDatabaseConnectionString()) {
+    return null;
+  }
+
+  const prisma = getPrismaClient();
+  const { start, end } = getBeijingDateUtcRange(date);
+  const since = new Date(start.getTime() + Math.min(Math.max(minuteOfDay, 0), 1439) * 60_000);
+  const record = await prisma.sendRecord.findFirst({
+    where: {
+      userId,
+      status: "sent",
+      requestedAt: {
+        gte: since,
+        lt: end,
+      },
+    },
+    orderBy: {
+      requestedAt: "desc",
+    },
+  });
+
+  return record ? toSendRecordSummary(record) : null;
 }
 
 export async function findSentRecordForRecipientOnBeijingDate(

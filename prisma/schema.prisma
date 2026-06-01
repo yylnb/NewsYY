@@ -35,7 +35,9 @@ model SendRecord {
 model User {
   id               String           @id @default(cuid())
   email            String           @unique
+  displayName      String?
   subscriptionStatus String         @default("active")
+  subscriptionActivatedAt DateTime?
   unsubscribeToken String           @unique
   topicPreset      String           @default("balanced")
   includeKeywords  String?          @db.Text

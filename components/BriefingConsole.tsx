@@ -6,7 +6,6 @@ import type {
   PasswordLoginResponse,
   PublicUser,
   RequestLoginCodeResponse,
-  SetPasswordResponse,
   UserBriefPreferences,
   VerifyLoginCodeResponse,
 } from "@/lib/auth/types";
@@ -22,6 +21,15 @@ import {
   getTopicByKey,
   type BriefTopic,
 } from "@/lib/brief/topic-config";
+import { UserNav } from "@/components/UserNav";
+
+type SendQuota = {
+  date: string;
+  sentCount: number;
+  limit: number;
+  remaining: number;
+  hasSentToday: boolean;
+};
 
 const STEP_DEFINITIONS = [
   { key: "searching", label: "Source", copy: "筛选近 24 小时高分素材" },
@@ -94,6 +102,14 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
   preferredSources: "",
 };
 
+const DEFAULT_SEND_QUOTA: SendQuota = {
+  date: "",
+  sentCount: 0,
+  limit: 2,
+  remaining: 2,
+  hasSentToday: false,
+};
+
 export function BriefingConsole({
   apiBaseUrl,
   environmentLabel,
@@ -110,14 +126,16 @@ export function BriefingConsole({
   const [authEmail, setAuthEmail] = useState("");
   const [loginCode, setLoginCode] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
   const [authMode, setAuthMode] = useState<"code" | "password">("code");
   const [authToken, setAuthToken] = useState("");
   const [codeRequested, setCodeRequested] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
+  const [showPauseConfirm, setShowPauseConfirm] = useState(false);
   const [authMessage, setAuthMessage] = useState("输入邮箱即可开始，mock 模式会直接返回验证码。");
   const [authStatus, setAuthStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
+  const [sendQuota, setSendQuota] = useState<SendQuota>(DEFAULT_SEND_QUOTA);
+  const [quotaStatus, setQuotaStatus] = useState<"idle" | "loading" | "failed">("idle");
 
   useEffect(() => {
     const storedToken = window.localStorage.getItem("newsyy.authToken") ?? "";
@@ -154,6 +172,7 @@ export function BriefingConsole({
     [selectedTopicKeys],
   );
   const selectedKeywords = useMemo(() => parseKeywordText(preferences.includeKeywords), [preferences.includeKeywords]);
+  const manualSendDisabled = isPending(status) || sendQuota.remaining <= 0 || user?.subscriptionStatus !== "active";
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -167,6 +186,11 @@ export function BriefingConsole({
 
     if (!authToken) {
       setInlineError("登录会话已失效，请重新登录。");
+      return;
+    }
+
+    if (sendQuota.remaining <= 0) {
+      setInlineError(`今日已成功发送 ${sendQuota.limit} 封晨报，明天可继续发送。`);
       return;
     }
 
@@ -195,6 +219,7 @@ export function BriefingConsole({
       if (payload.ok) {
         setBrief(payload.brief);
         setStatus("sent");
+        await loadSendQuota(authToken);
         return;
       }
 
@@ -230,12 +255,44 @@ export function BriefingConsole({
       setPreferences(payload.user.preferences);
       setAuthEmail(payload.user.email);
       setAuthMessage("已恢复登录会话。");
+      await loadSendQuota(token);
     } catch {
       window.localStorage.removeItem("newsyy.authToken");
       setAuthToken("");
       setUser(null);
       setPreferences(DEFAULT_PREFERENCES);
+      setSendQuota(DEFAULT_SEND_QUOTA);
       setAuthMessage("登录会话已失效，请重新获取验证码。");
+    }
+  }
+
+  async function loadSendQuota(token: string) {
+    setQuotaStatus("loading");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/send-quota"), {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+      });
+      const payload = (await response.json()) as ({ ok: true } & SendQuota) | { ok: false; message: string };
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setSendQuota({
+        date: payload.date,
+        sentCount: payload.sentCount,
+        limit: payload.limit,
+        remaining: payload.remaining,
+        hasSentToday: payload.hasSentToday,
+      });
+      setQuotaStatus("idle");
+    } catch {
+      setQuotaStatus("failed");
+      setSendQuota(DEFAULT_SEND_QUOTA);
     }
   }
 
@@ -288,6 +345,7 @@ export function BriefingConsole({
       setAuthToken(payload.token);
       setUser(payload.user);
       setPreferences(payload.user.preferences);
+      await loadSendQuota(payload.token);
       setLoginCode("");
       setCodeRequested(false);
       setAuthStatus("idle");
@@ -320,6 +378,7 @@ export function BriefingConsole({
       setAuthToken(payload.token);
       setUser(payload.user);
       setPreferences(payload.user.preferences);
+      await loadSendQuota(payload.token);
       setLoginPassword("");
       setAuthStatus("idle");
       setAuthMessage("密码登录成功。");
@@ -329,45 +388,25 @@ export function BriefingConsole({
     }
   }
 
-  async function setPassword() {
-    if (!authToken || !user) {
-      return;
-    }
-
-    setAuthStatus("loading");
-    setAuthMessage("");
-
-    try {
-      const response = await fetch(toApiUrl(apiBaseUrl, "/api/auth/set-password"), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({ password: newPassword }),
-      });
-      const payload = (await response.json()) as SetPasswordResponse;
-
-      if (!payload.ok) {
-        throw new Error(payload.message);
-      }
-
-      setUser(payload.user);
-      setNewPassword("");
-      setAuthStatus("idle");
-      setAuthMessage(payload.message);
-    } catch (error) {
-      setAuthStatus("failed");
-      setAuthMessage(error instanceof Error ? error.message : "密码设置失败");
-    }
-  }
-
   async function toggleSubscription() {
     if (!authToken || !user) {
       return;
     }
 
     const nextStatus = user.subscriptionStatus === "active" ? "paused" : "active";
+    if (nextStatus === "paused") {
+      setShowPauseConfirm(true);
+      return;
+    }
+
+    await updateSubscriptionStatus(nextStatus);
+  }
+
+  async function updateSubscriptionStatus(nextStatus: "active" | "paused") {
+    if (!authToken || !user) {
+      return;
+    }
+
     setAuthStatus("loading");
 
     try {
@@ -387,8 +426,10 @@ export function BriefingConsole({
 
       setUser(payload.user);
       setPreferences(payload.user.preferences);
+      await loadSendQuota(authToken);
       setAuthStatus("idle");
-      setAuthMessage(nextStatus === "active" ? "订阅已启用。" : "订阅已暂停，定时任务会跳过该用户。");
+      setShowPauseConfirm(false);
+      setAuthMessage(nextStatus === "active" ? "订阅已启用，连续订阅天数已重新开始计算。" : "订阅已暂停，连续订阅天数已清零。");
     } catch (error) {
       setAuthStatus("failed");
       setAuthMessage(error instanceof Error ? error.message : "订阅状态更新失败");
@@ -400,26 +441,16 @@ export function BriefingConsole({
     setAuthToken("");
     setUser(null);
     setPreferences(DEFAULT_PREFERENCES);
+    setSendQuota(DEFAULT_SEND_QUOTA);
     setCodeRequested(false);
     setLoginPassword("");
-    setNewPassword("");
+    setShowPauseConfirm(false);
     setAuthMessage("已退出登录。");
   }
 
   return (
     <div className="app-shell app-frame product-frame">
-      <header className="site-nav glass-panel">
-        <a className="brand-lockup" href="/">
-          <span className="brand-mark">晨</span>
-          <span>每日晨报</span>
-        </a>
-        <nav className="nav-links" aria-label="主导航">
-          <a href="/">发送台</a>
-          <a href="/preferences">偏好设置</a>
-          <a href="/history">发送记录</a>
-        </nav>
-        <span className="env-chip">{environmentLabel}</span>
-      </header>
+      <UserNav statusLabel={environmentLabel} />
 
       <main className="landing-flow">
         <section className="hero-section">
@@ -433,7 +464,7 @@ export function BriefingConsole({
             </p>
             <div className="hero-actions">
               <a className="primary-button state-transition" href={user ? "#send" : "#signup"}>
-                {user ? "发送今日晨报" : "开始使用"}
+                {user ? "手动发送今日晨报" : "开始使用"}
               </a>
               <a className="secondary-button state-transition" href="#sample">
                 查看示例
@@ -449,23 +480,17 @@ export function BriefingConsole({
                   <span>{user.subscriptionStatus === "active" ? "订阅已启用" : "订阅已暂停"}</span>
                 </div>
                 <h2>欢迎回来</h2>
-                <p className="body-copy">{user.email}</p>
-                <label className="stack-sm" htmlFor="new-password">
-                  <span className="field-label">{user.hasPassword ? "更新登录密码" : "设置登录密码"}</span>
-                  <input
-                    id="new-password"
-                    className="text-input state-transition"
-                    type="password"
-                    value={newPassword}
-                    onChange={(event) => setNewPassword(event.target.value)}
-                    placeholder="至少 8 个字符"
-                    autoComplete="new-password"
-                  />
-                </label>
+                <p className="body-copy">{user.displayName ? `${user.displayName}，${user.email}` : user.email}</p>
+                <div className="preference-summary-grid">
+                  <Detail label="连续订阅" value={formatSubscriptionStreak(user)} />
+                  <Detail label="定时发送" value={`每天 ${user.preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
+                  <Detail label="今日是否已发送晨报" value={sendQuota.hasSentToday ? "已发送" : "尚未发送"} />
+                  <Detail label="今日成功发送" value={formatSendQuota(sendQuota)} />
+                </div>
                 <div className="button-row">
-                  <button className="primary-button state-transition" type="button" onClick={setPassword} disabled={authStatus === "loading"}>
-                    {user.hasPassword ? "更新密码" : "设置密码"}
-                  </button>
+                  <a className="primary-button state-transition" href="/account">
+                    账号管理
+                  </a>
                   <button className="secondary-button state-transition" type="button" onClick={toggleSubscription}>
                     {user.subscriptionStatus === "active" ? "暂停订阅" : "启用订阅"}
                   </button>
@@ -476,6 +501,32 @@ export function BriefingConsole({
                 <p className="helper-text" data-status={authStatus === "failed" ? "error" : "idle"}>
                   {authStatus === "loading" ? "处理中..." : authMessage}
                 </p>
+                {showPauseConfirm ? (
+                  <div className="modal-backdrop" role="presentation">
+                    <section className="panel confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+                      <div className="section-heading">
+                        <span className="section-kicker">Subscription</span>
+                        <h2 id="pause-title" className="section-title">确认暂停订阅？</h2>
+                        <p className="body-copy">
+                          暂停后不会再收到定时晨报，连续订阅天数将清零。重新启用后会从 0 天重新开始计算。
+                        </p>
+                      </div>
+                      <div className="button-row">
+                        <button className="primary-button state-transition" type="button" onClick={() => setShowPauseConfirm(false)}>
+                          继续订阅
+                        </button>
+                        <button
+                          className="danger-button state-transition"
+                          type="button"
+                          onClick={() => updateSubscriptionStatus("paused")}
+                          disabled={authStatus === "loading"}
+                        >
+                          确认暂停
+                        </button>
+                      </div>
+                    </section>
+                  </div>
+                ) : null}
               </>
             ) : (
               <>
@@ -597,7 +648,7 @@ export function BriefingConsole({
                 <Detail label="当前主题" value={selectedTopics.map((topic) => topic.title).join("，") || "未设置"} />
                 <Detail label="关注关键词" value={selectedKeywords.slice(0, 12).join("，") || "未设置"} />
                 <Detail label="内容风格" value={describeContentStyle(preferences.contentStyle)} />
-                <Detail label="发送时间" value={`${preferences.scheduledSendTime || "08:00"} 北京时间`} />
+                <Detail label="定时发送" value={`每天 ${preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
               </div>
               <div className="button-row">
                 <a className="primary-button state-transition" href="/preferences">
@@ -612,8 +663,16 @@ export function BriefingConsole({
             <section className="glass-panel send-card stack-md" id="send">
               <div className="section-heading">
                 <span className="section-kicker">Send</span>
-                <h2 className="section-title">发送今日晨报</h2>
-                <p className="body-copy">当前会发送到 {user.email}，并把结果绑定到你的发送记录。</p>
+                <h2 className="section-title">手动发送今日晨报</h2>
+                <p className="body-copy">
+                  系统会按固定时间自动发送；这里用于临时补发或测试，也计入每日 {sendQuota.limit} 封成功发送额度。
+                </p>
+              </div>
+              <div className="preference-summary-grid">
+                <Detail label="定时发送" value={`每天 ${preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
+                <Detail label="今日是否已发送晨报" value={sendQuota.hasSentToday ? "已发送" : "尚未发送"} />
+                <Detail label="今日成功发送" value={formatSendQuota(sendQuota)} />
+                <Detail label="今日剩余额度" value={quotaStatus === "loading" ? "读取中" : `${sendQuota.remaining} 封`} />
               </div>
               <form className="recipient-form" onSubmit={handleSubmit}>
                 <label className="stack-sm" htmlFor="recipient-email">
@@ -628,15 +687,22 @@ export function BriefingConsole({
                   />
                 </label>
                 <p className="helper-text" data-status={inlineError ? "error" : "idle"} id="recipient-help">
-                  {inlineError || "发送前会检查订阅状态，暂停订阅的用户不会收到邮件。"}
+                  {inlineError ||
+                    (quotaStatus === "failed"
+                      ? "今日发送状态暂时读取失败，发送前后端仍会检查每日额度。"
+                      : "发送前会检查订阅状态和每日额度，暂停订阅或额度用完时不会发送邮件。")}
                 </p>
                 <button
                   type="submit"
                   className="primary-button state-transition"
-                  disabled={isPending(status)}
+                  disabled={manualSendDisabled}
                   aria-busy={isPending(status)}
                 >
-                  {isPending(status) ? "正在发送" : "发送今日晨报"}
+                  {isPending(status)
+                    ? "正在发送"
+                    : sendQuota.remaining <= 0
+                      ? "今日额度已用完"
+                      : "手动发送今日晨报"}
                 </button>
               </form>
 
@@ -791,6 +857,28 @@ function parseKeywordText(value: string) {
     .map((item) => item.trim())
     .filter(Boolean)
     .slice(0, 120);
+}
+
+function formatSubscriptionStreak(user: PublicUser) {
+  if (user.subscriptionStatus !== "active") {
+    return "已暂停";
+  }
+
+  if (!user.subscriptionActivatedAt) {
+    return "今天开始";
+  }
+
+  const activatedAt = new Date(user.subscriptionActivatedAt).getTime();
+  if (!Number.isFinite(activatedAt)) {
+    return "今天开始";
+  }
+
+  const elapsedDays = Math.max(0, Math.floor((Date.now() - activatedAt) / 86_400_000));
+  return elapsedDays === 0 ? "今天开始" : `已连续订阅 ${elapsedDays} 天`;
+}
+
+function formatSendQuota(quota: SendQuota) {
+  return `${quota.sentCount} / ${quota.limit}`;
 }
 
 function describeContentStyle(contentStyle: UserBriefPreferences["contentStyle"]) {

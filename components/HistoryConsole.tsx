@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { SendRecordDetail, SendRecordSummary } from "@/lib/brief/types";
+import { UserNav } from "@/components/UserNav";
 
 type RecordsResponse =
   | {
@@ -141,18 +142,7 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
   return (
     <div className="app-shell app-frame">
-      <header className="site-nav glass-panel">
-        <a className="brand-lockup" href="/">
-          <span className="brand-mark">晨</span>
-          <span>每日晨报</span>
-        </a>
-        <nav className="nav-links" aria-label="主导航">
-          <a href="/">发送台</a>
-          <a href="/preferences">偏好设置</a>
-          <a href="/history">发送记录</a>
-        </nav>
-        <span className="env-chip">{records.length} 条记录</span>
-      </header>
+      <UserNav statusLabel={`${records.length} 条记录`} />
 
       <section className="page-intro">
         <div className="section-heading">

@@ -109,6 +109,7 @@ export async function verifyEmailLoginCode(emailInput: string, codeInput: string
     create: {
       email,
       unsubscribeToken: createToken(),
+      subscriptionActivatedAt: now,
       lastLoginAt: now,
     },
     update: {
@@ -214,16 +215,176 @@ export async function setUserSubscriptionStatus(
 ) {
   ensureDatabaseConfigured();
   const prisma = getPrismaClient();
+  const currentUser = await prisma.user.findUnique({
+    where: {
+      id: userId,
+    },
+  });
+
+  if (!currentUser) {
+    throw new AuthError("用户不存在", 404);
+  }
+
   const user = await prisma.user.update({
     where: {
       id: userId,
     },
     data: {
       subscriptionStatus,
+      subscriptionActivatedAt:
+        subscriptionStatus === "active"
+          ? currentUser.subscriptionStatus === "active"
+            ? currentUser.subscriptionActivatedAt ?? new Date()
+            : new Date()
+          : null,
     },
   });
 
   return toPublicUser(user);
+}
+
+export async function updateUserProfile(userId: string, displayNameInput: string) {
+  ensureDatabaseConfigured();
+  const displayName = normalizeDisplayName(displayNameInput);
+  const prisma = getPrismaClient();
+  const user = await prisma.user.update({
+    where: {
+      id: userId,
+    },
+    data: {
+      displayName,
+    },
+  });
+
+  return toPublicUser(user);
+}
+
+export async function requestUserEmailChangeCode(userId: string, emailInput: string) {
+  ensureDatabaseConfigured();
+  const email = normalizeAndValidateEmail(emailInput);
+  const prisma = getPrismaClient();
+  const currentUser = await prisma.user.findUnique({
+    where: {
+      id: userId,
+    },
+  });
+
+  if (!currentUser) {
+    throw new AuthError("用户不存在", 404);
+  }
+
+  if (currentUser.email === email) {
+    throw new AuthError("新邮箱不能和当前邮箱相同");
+  }
+
+  const existingUser = await prisma.user.findUnique({
+    where: {
+      email,
+    },
+  });
+
+  if (existingUser) {
+    throw new AuthError("该邮箱已经绑定其他账号", 409);
+  }
+
+  const code = randomInt(100000, 1000000).toString();
+  await prisma.emailLoginCode.create({
+    data: {
+      email,
+      userId,
+      codeHash: hashSecretValue(`${email}:${code}`),
+      expiresAt: new Date(Date.now() + LOGIN_CODE_TTL_MS),
+    },
+  });
+
+  if (isMockModeEnabled()) {
+    return {
+      message: "新邮箱验证码已生成。mock 模式下会直接返回验证码。",
+      debugCode: code,
+    };
+  }
+
+  await sendAccountEmailChangeCodeEmail(email, code);
+
+  return {
+    message: "验证码已发送到新邮箱，请在 10 分钟内完成绑定。",
+  };
+}
+
+export async function confirmUserEmailChange(userId: string, emailInput: string, codeInput: string) {
+  ensureDatabaseConfigured();
+  const email = normalizeAndValidateEmail(emailInput);
+  const code = codeInput.trim();
+
+  if (!/^\d{6}$/.test(code)) {
+    throw new AuthError("验证码格式不合法");
+  }
+
+  const prisma = getPrismaClient();
+  const currentUser = await prisma.user.findUnique({
+    where: {
+      id: userId,
+    },
+  });
+
+  if (!currentUser) {
+    throw new AuthError("用户不存在", 404);
+  }
+
+  if (currentUser.email === email) {
+    throw new AuthError("新邮箱不能和当前邮箱相同");
+  }
+
+  const existingUser = await prisma.user.findUnique({
+    where: {
+      email,
+    },
+  });
+
+  if (existingUser) {
+    throw new AuthError("该邮箱已经绑定其他账号", 409);
+  }
+
+  const loginCode = await prisma.emailLoginCode.findFirst({
+    where: {
+      email,
+      userId,
+      consumedAt: null,
+      expiresAt: {
+        gt: new Date(),
+      },
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  if (!loginCode || loginCode.codeHash !== hashSecretValue(`${email}:${code}`)) {
+    throw new AuthError("验证码无效或已过期");
+  }
+
+  const now = new Date();
+  const updatedUser = await prisma.$transaction(async (tx) => {
+    await tx.emailLoginCode.update({
+      where: {
+        id: loginCode.id,
+      },
+      data: {
+        consumedAt: now,
+      },
+    });
+
+    return tx.user.update({
+      where: {
+        id: userId,
+      },
+      data: {
+        email,
+      },
+    });
+  });
+
+  return toPublicUser(updatedUser);
 }
 
 export async function updateUserBriefPreferences(
@@ -286,6 +447,7 @@ export async function unsubscribeByToken(token: string) {
     },
     data: {
       subscriptionStatus: "paused",
+      subscriptionActivatedAt: null,
     },
   });
 
@@ -323,6 +485,16 @@ function normalizeAndValidateEmail(emailInput: string) {
   }
 
   return email;
+}
+
+function normalizeDisplayName(value: string) {
+  const displayName = value.trim();
+
+  if (displayName.length > 32) {
+    throw new AuthError("昵称不能超过 32 个字符");
+  }
+
+  return displayName || null;
 }
 
 function normalizeBriefPreferences(input: BriefPreferencesInput): UserBriefPreferences {
@@ -544,10 +716,38 @@ async function sendLoginCodeEmail(email: string, code: string) {
   });
 }
 
+async function sendAccountEmailChangeCodeEmail(email: string, code: string) {
+  const from = getVerifyEmailFrom();
+
+  if (!from) {
+    throw new AuthError("缺少 VERIFY_EMAIL_FROM 或 EMAIL_FROM，无法发送邮箱变更验证码", 503);
+  }
+
+  await sendWithResend({
+    from,
+    to: email,
+    subject: "每日晨报绑定邮箱验证码",
+    html: `
+      <!doctype html>
+      <html lang="zh-CN">
+        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif; background: #fbfaf5; color: #151515; padding: 24px;">
+          <main style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e6ebe9; border-radius: 8px; padding: 24px;">
+            <p style="margin: 0 0 12px; color: #88887f;">每日晨报绑定邮箱</p>
+            <h1 style="margin: 0 0 16px; font-size: 24px;">验证码：${code}</h1>
+            <p style="margin: 0; line-height: 1.7; color: #30302d;">验证码 10 分钟内有效。通过后，这个邮箱会成为新的登录邮箱和晨报接收邮箱。</p>
+          </main>
+        </body>
+      </html>
+    `,
+  });
+}
+
 function toPublicUser(user: {
   id: string;
   email: string;
+  displayName?: string | null;
   subscriptionStatus: string;
+  subscriptionActivatedAt?: Date | null;
   unsubscribeToken: string;
   topicPreset?: string;
   includeKeywords?: string | null;
@@ -579,7 +779,9 @@ function toPublicUser(user: {
   return {
     id: user.id,
     email: user.email,
+    displayName: user.displayName?.trim() || null,
     subscriptionStatus: user.subscriptionStatus === "paused" ? "paused" : "active",
+    subscriptionActivatedAt: user.subscriptionActivatedAt?.toISOString() ?? null,
     unsubscribeToken: user.unsubscribeToken,
     preferences,
     hasPassword: Boolean(user.passwordHash),

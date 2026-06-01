@@ -122,6 +122,7 @@ Authorization: Bearer <user-session-token>
 ```text
 GET /api/send-records
 GET /api/send-records/:runId
+GET /api/send-quota
 ```
 
 用途：
@@ -384,7 +385,55 @@ GET /api/admin/send-records/:runId
 POST /api/admin/resend
 ```
 
+`GET /api/send-quota` 返回当前登录用户当天北京时间内的成功发送额度：
+
+```ts
+type DailySendQuota = {
+  date: string;
+  sentCount: number;
+  limit: number;
+  remaining: number;
+  hasSentToday: boolean;
+};
+```
+
+当前 `limit` 为 `2`。首页会展示当天是否已成功发送、成功发送数量和剩余额度；`POST /api/send-brief` 会在额度用完时返回 `DAILY_SEND_LIMIT_REACHED`。
+
 `/api/admin/rated-articles` 通过主后端代理 Article Source Hub，返回来源列表和已评分文章列表。已评分文章只读展示 `qualityScore`、`scoreImportance`、`scoreTimeliness`、`scoreAccessibility`、`scoreCredibility`，支持按来源筛选，并支持 `sortBy=assessedAt` 或 `sortBy=publishedAt`。文章 `title` 优先使用 Article Source Hub 的 `aiTitle`，`originalTitle` 保留原始公众号/RSS 标题用于溯源。
+
+## 当前账号接口
+
+普通账号接口必须携带用户会话 token。账号管理页面使用这些接口修改昵称、绑定邮箱和登录密码。
+
+```text
+GET /api/me
+POST /api/account/profile
+POST /api/account/email/request-code
+POST /api/account/email/confirm
+POST /api/auth/set-password
+POST /api/subscription
+```
+
+`PublicUser` 当前包含：
+
+```ts
+type PublicUser = {
+  id: string;
+  email: string;
+  displayName: string | null;
+  subscriptionStatus: "active" | "paused";
+  subscriptionActivatedAt: string | null;
+  unsubscribeToken: string;
+  preferences: UserBriefPreferences;
+  hasPassword: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+};
+```
+
+邮箱变更必须先向新邮箱发送验证码，再用同一登录会话确认。确认后当前会话继续有效，历史发送记录仍按 `userId` 归属，不按旧邮箱补偿查询。
+
+订阅连续天数以 `subscriptionActivatedAt` 为起点严格计算。暂停订阅或退订会清空该字段；重新启用会从当前时间重新开始计算。
 
 ## 当前偏好接口
 
@@ -406,6 +455,7 @@ type UserBriefPreferences = {
   customKeywordsByTopic: Record<string, string[]>;
   excludeKeywords: string;
   contentStyle: "brief" | "standard" | "deep";
+  scheduledSendTime: string;
   promptAssistEnabled: boolean;
   preferenceSummary: string;
   preferredSources: string;
@@ -436,6 +486,7 @@ type UserBriefPreferences = {
 - `EMAIL_RENDER_FAILED`
 - `RESEND_SEND_FAILED`
 - `UNKNOWN_ERROR`
+- `DAILY_SEND_LIMIT_REACHED`
 
 ## 第一版最小接口清单
 

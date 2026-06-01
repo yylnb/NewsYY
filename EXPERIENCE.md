@@ -977,3 +977,64 @@ DeepSeek 生成重复标题是允许发生的业务情况。即使加强 prompt�
 ### 经验
 
 React key 必须来自稳定身份字段，而不是可变展示文案。AI 生成内容尤其不能被当作唯一标识；标题、摘要、标签都可能重复或被重写。渲染新闻条目时，优先使用文章 ID、canonical URL、source URL 这类身份字段，最后才用 index 做兜底组合。
+
+## 案例 30：账号管理里的邮箱、密码和订阅天数需要拆开建模
+
+### 尝试
+
+把首页登录后的“欢迎回来”板块继续扩展，准备在同一个卡片里放更新密码、改邮箱、改昵称和订阅状态。
+
+### 风险
+
+首页首屏会变成账号设置页，用户核心动作“发送晨报”被挤压；同时“连续订阅天数”如果直接用 `createdAt` 推算，会把暂停过又重新启用的用户误展示为长期连续订阅。
+
+邮箱变更也不能只依赖当前登录态直接修改。绑定邮箱既是登录账号，也是晨报接收地址；如果当前会话被盗或用户误填，直接更新会造成账号接管风险。
+
+### 纠正
+
+账号能力拆到 `/account` 独立页面：
+
+- 首页只保留账号摘要、订阅状态和连续订阅天数。
+- 昵称使用 `displayName` 独立保存，只影响站内展示。
+- 绑定邮箱必须先向新邮箱发送验证码，再用当前登录会话确认。
+- 连续订阅使用 `subscriptionActivatedAt` 独立建模；暂停订阅和退订链接都会清空该字段，重新启用时从当前时间重新开始。
+- 点击“暂停订阅”前增加站内确认弹窗，明确提示不会再收到定时晨报，且连续订阅天数会清零。
+
+### 经验
+
+账号资料、登录凭证、接收地址和订阅状态是不同语义，不应混在首页主流程里。涉及身份归属的邮箱变更必须验证新邮箱；涉及“连续”含义的展示必须有独立起点字段，不能用账号创建时间冒充连续订阅时间。
+
+## 案例 31：新增 Prisma 字段后端报错时先确认迁移是否已应用
+
+### 尝试
+
+账号管理功能新增了 `User.displayName` 和 `User.subscriptionActivatedAt`，代码和 Prisma Client 生成都已经完成，于是启动 `npm run dev:all` 做本地验证。
+
+### 碰壁
+
+后端启动后访问用户相关接口报错。单独导入 `backend/server.ts` 和访问 `/api/health` 都正常，说明不是 TypeScript 导入或基础服务启动失败；真正的风险点在于 `/api/me`、订阅用户扫描等路径会读取新字段。
+
+### 纠正
+
+先检查端口和进程，确认 3001 后端进程可启动；再执行：
+
+```powershell
+npm.cmd run db:migrate
+```
+
+迁移 `20260527000200_add_account_management_fields` 应用后，本地数据库补齐了 `displayName` 和 `subscriptionActivatedAt` 两列。
+
+### 成功
+
+迁移后验证通过：
+
+```powershell
+npm.cmd run typecheck
+node --experimental-transform-types -e "import('./backend/server.ts').then(() => console.log('backend import ok'))"
+```
+
+同时 `/api/health` 正常，读取 active 用户时可以返回 `displayName` 和 `subscriptionActivatedAt`。
+
+### 经验
+
+新增 Prisma 字段后，`db:generate` 只保证代码侧类型可用，不代表数据库已经有对应列。遇到“服务能启动但用户接口报错”时，应优先区分三层：服务进程是否启动、Prisma Client 是否已生成、目标数据库是否已应用迁移。只要运行路径读取了新字段，本地或生产库就必须先完成迁移。
