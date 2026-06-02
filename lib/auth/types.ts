@@ -4,6 +4,23 @@ export type TopicPreset = string;
 
 export type ContentStyle = "brief" | "standard" | "deep" | "investment" | "football";
 
+export type AccountFeedbackType = "liked_source" | "disliked_source" | "bug" | "other";
+
+export type AccountFeedbackSourceKind = "wechat" | "website" | "other";
+
+export type AccountFeedbackInput = {
+  feedbackType: AccountFeedbackType;
+  sourceKind?: AccountFeedbackSourceKind | null;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  message: string;
+};
+
+export type AccountFeedbackItem = AccountFeedbackInput & {
+  id: string;
+  createdAt: string;
+};
+
 export type KeywordMapByTopic = Record<string, string[]>;
 
 export type UserBriefPreferences = {
@@ -68,6 +85,17 @@ export type SetPasswordResponse =
     };
 
 export type AccountProfileResponse = SetPasswordResponse;
+
+export type AccountFeedbackResponse =
+  | {
+      ok: true;
+      feedback: AccountFeedbackItem;
+      message: string;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
 
 export type RequestEmailChangeCodeResponse =
   | {

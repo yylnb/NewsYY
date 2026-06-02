@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import type {
+  AccountFeedbackResponse,
+  AccountFeedbackSourceKind,
+  AccountFeedbackType,
   AccountProfileResponse,
   ConfirmEmailChangeResponse,
   MeResponse,
@@ -18,6 +21,11 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [newEmail, setNewEmail] = useState("");
   const [emailCode, setEmailCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [feedbackType, setFeedbackType] = useState<AccountFeedbackType>("liked_source");
+  const [feedbackSourceKind, setFeedbackSourceKind] = useState<AccountFeedbackSourceKind>("wechat");
+  const [feedbackSourceName, setFeedbackSourceName] = useState("");
+  const [feedbackSourceUrl, setFeedbackSourceUrl] = useState("");
+  const [feedbackMessage, setFeedbackMessage] = useState("");
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [actionStatus, setActionStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [message, setMessage] = useState("正在读取账号信息。");
@@ -200,6 +208,49 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     }
   }
 
+  async function submitFeedback(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!authToken) {
+      return;
+    }
+
+    setActionStatus("loading");
+    setMessage("");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/account/feedback"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          feedbackType,
+          sourceKind: feedbackType === "bug" ? null : feedbackSourceKind,
+          sourceName: feedbackSourceName,
+          sourceUrl: feedbackSourceUrl,
+          message: feedbackMessage,
+        }),
+      });
+      const payload = (await response.json()) as AccountFeedbackResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setFeedbackType("liked_source");
+      setFeedbackSourceKind("wechat");
+      setFeedbackSourceName("");
+      setFeedbackSourceUrl("");
+      setFeedbackMessage("");
+      setActionStatus("idle");
+      setMessage(payload.message);
+    } catch (error) {
+      setActionStatus("failed");
+      setMessage(error instanceof Error ? error.message : "反馈提交失败");
+    }
+  }
+
   return (
     <div className="app-shell app-frame product-frame">
       <UserNav statusLabel={user ? "账号管理" : "等待登录"} />
@@ -318,6 +369,93 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 <button className="primary-button state-transition" type="submit" disabled={actionStatus === "loading"}>
                   {user?.hasPassword ? "更新密码" : "设置密码"}
                 </button>
+              </form>
+            </section>
+
+            <section className="panel account-panel feedback-panel stack-md" aria-labelledby="feedback-title">
+              <div className="section-heading">
+                <span className="section-kicker">Feedback</span>
+                <h2 className="section-title" id="feedback-title">
+                  反馈
+                </h2>
+                <p className="body-copy">告诉我们你喜欢或不喜欢的公众号、网站，也可以反馈 Bug 和其它建议。</p>
+              </div>
+
+              <form className="stack-md" onSubmit={submitFeedback}>
+                <div className="feedback-grid">
+                  <label className="stack-sm" htmlFor="feedback-type">
+                    <span className="field-label">反馈类型</span>
+                    <select
+                      id="feedback-type"
+                      className="text-input state-transition"
+                      value={feedbackType}
+                      onChange={(event) => setFeedbackType(event.target.value as AccountFeedbackType)}
+                    >
+                      <option value="liked_source">喜欢的来源</option>
+                      <option value="disliked_source">不喜欢的来源</option>
+                      <option value="bug">Bug</option>
+                      <option value="other">其它建议</option>
+                    </select>
+                  </label>
+
+                  <label className="stack-sm" htmlFor="feedback-source-kind">
+                    <span className="field-label">来源类型</span>
+                    <select
+                      id="feedback-source-kind"
+                      className="text-input state-transition"
+                      value={feedbackType === "bug" ? "other" : feedbackSourceKind}
+                      onChange={(event) => setFeedbackSourceKind(event.target.value as AccountFeedbackSourceKind)}
+                      disabled={feedbackType === "bug"}
+                    >
+                      <option value="wechat">公众号</option>
+                      <option value="website">网站</option>
+                      <option value="other">其它</option>
+                    </select>
+                  </label>
+
+                  <label className="stack-sm" htmlFor="feedback-source-name">
+                    <span className="field-label">来源名称</span>
+                    <input
+                      id="feedback-source-name"
+                      className="text-input state-transition"
+                      value={feedbackSourceName}
+                      onChange={(event) => setFeedbackSourceName(event.target.value)}
+                      placeholder="例如：机器之心"
+                      maxLength={120}
+                    />
+                  </label>
+
+                  <label className="stack-sm" htmlFor="feedback-source-url">
+                    <span className="field-label">URL</span>
+                    <input
+                      id="feedback-source-url"
+                      className="text-input state-transition"
+                      type="url"
+                      value={feedbackSourceUrl}
+                      onChange={(event) => setFeedbackSourceUrl(event.target.value)}
+                      placeholder="https://example.com"
+                    />
+                  </label>
+                </div>
+
+                <label className="stack-sm" htmlFor="feedback-message">
+                  <span className="field-label">说明</span>
+                  <textarea
+                    id="feedback-message"
+                    className="text-input textarea-input state-transition"
+                    value={feedbackMessage}
+                    onChange={(event) => setFeedbackMessage(event.target.value)}
+                    placeholder="写下你希望我们加入、降低权重或修复的问题。"
+                    maxLength={1200}
+                    required
+                  />
+                </label>
+
+                <div className="button-row">
+                  <button className="primary-button state-transition" type="submit" disabled={actionStatus === "loading"}>
+                    提交反馈
+                  </button>
+                </div>
               </form>
             </section>
           </>

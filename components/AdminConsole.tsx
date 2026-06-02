@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type {
+  AdminFeedbackItem,
+  AdminFeedbackResponse,
   AdminOverview,
   AdminOverviewResponse,
   AdminRatedArticle,
@@ -41,6 +43,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [recentRecords, setRecentRecords] = useState<SendRecordSummary[]>([]);
   const [failedRecords, setFailedRecords] = useState<SendRecordSummary[]>([]);
+  const [feedbackItems, setFeedbackItems] = useState<AdminFeedbackItem[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
   const [selectedRecord, setSelectedRecord] = useState<SendRecordDetail | null>(null);
   const [pageStatus, setPageStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
@@ -100,9 +103,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     async function loadDashboard() {
       try {
         setPageStatus("loading");
-        setPageMessage("正在加载后台概览、发送记录和失败日志。");
+        setPageMessage("正在加载后台概览、发送记录、失败日志和用户反馈。");
 
-        const [overviewResponse, recentResponse, failedResponse, sourceConfigResponse] = await Promise.all([
+        const [overviewResponse, recentResponse, failedResponse, sourceConfigResponse, feedbackResponse] = await Promise.all([
           fetch(toApiUrl(apiBaseUrl, "/api/admin/overview"), {
             headers: createAdminHeaders(adminToken),
             cache: "no-store",
@@ -119,14 +122,25 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
             headers: createAdminHeaders(adminToken),
             cache: "no-store",
           }),
+          fetch(toApiUrl(apiBaseUrl, "/api/admin/feedback?limit=50"), {
+            headers: createAdminHeaders(adminToken),
+            cache: "no-store",
+          }),
         ]);
 
-        const [overviewPayload, recentPayload, failedPayload, sourceConfigPayload] = (await Promise.all([
+        const [overviewPayload, recentPayload, failedPayload, sourceConfigPayload, feedbackPayload] = (await Promise.all([
           overviewResponse.json(),
           recentResponse.json(),
           failedResponse.json(),
           sourceConfigResponse.json(),
-        ])) as [AdminOverviewResponse, AdminSendRecordsResponse, AdminSendRecordsResponse, AdminSourceConfigResponse];
+          feedbackResponse.json(),
+        ])) as [
+          AdminOverviewResponse,
+          AdminSendRecordsResponse,
+          AdminSendRecordsResponse,
+          AdminSourceConfigResponse,
+          AdminFeedbackResponse,
+        ];
 
         if (cancelled) {
           return;
@@ -148,9 +162,14 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           throw new Error(sourceConfigPayload.message);
         }
 
+        if (!feedbackPayload.ok) {
+          throw new Error(feedbackPayload.message);
+        }
+
         setOverview(overviewPayload.overview);
         setRecentRecords(recentPayload.records);
         setFailedRecords(failedPayload.records);
+        setFeedbackItems(feedbackPayload.feedbackItems);
         setWechatSourceRows(sourceConfigPayload.config.wechatSources.map(toWechatDraftRow));
         setWebsiteSourceRows(sourceConfigPayload.config.websiteSources.map(toWebsiteDraftRow));
         setSelectedRunId((current) => current || recentPayload.records[0]?.runId || failedPayload.records[0]?.runId || "");
@@ -164,6 +183,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         setOverview(null);
         setRecentRecords([]);
         setFailedRecords([]);
+        setFeedbackItems([]);
         setSelectedRunId("");
         setSelectedRecord(null);
         setPageStatus("failed");
@@ -303,6 +323,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     setOverview(null);
     setRecentRecords([]);
     setFailedRecords([]);
+    setFeedbackItems([]);
     setSelectedRunId("");
     setSelectedRecord(null);
     setWechatSourceRows([]);
@@ -448,7 +469,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     }
 
     try {
-      const [overviewResponse, recentResponse, failedResponse] = await Promise.all([
+      const [overviewResponse, recentResponse, failedResponse, feedbackResponse] = await Promise.all([
         fetch(toApiUrl(apiBaseUrl, "/api/admin/overview"), {
           headers: createAdminHeaders(token),
           cache: "no-store",
@@ -461,13 +482,18 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           headers: createAdminHeaders(token),
           cache: "no-store",
         }),
+        fetch(toApiUrl(apiBaseUrl, "/api/admin/feedback?limit=50"), {
+          headers: createAdminHeaders(token),
+          cache: "no-store",
+        }),
       ]);
 
-      const [overviewPayload, recentPayload, failedPayload] = (await Promise.all([
+      const [overviewPayload, recentPayload, failedPayload, feedbackPayload] = (await Promise.all([
         overviewResponse.json(),
         recentResponse.json(),
         failedResponse.json(),
-      ])) as [AdminOverviewResponse, AdminSendRecordsResponse, AdminSendRecordsResponse];
+        feedbackResponse.json(),
+      ])) as [AdminOverviewResponse, AdminSendRecordsResponse, AdminSendRecordsResponse, AdminFeedbackResponse];
 
       if (overviewPayload.ok) {
         setOverview(overviewPayload.overview);
@@ -479,6 +505,10 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       if (failedPayload.ok) {
         setFailedRecords(failedPayload.records);
+      }
+
+      if (feedbackPayload.ok) {
+        setFeedbackItems(feedbackPayload.feedbackItems);
       }
     } catch {
       return;
@@ -519,6 +549,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         <a href="#admin-overview">概览</a>
         <a href="#admin-health">健康</a>
         <a href="#admin-rated">已评分文章</a>
+        <a href="#admin-feedback">用户反馈</a>
         <a href="#admin-records">发送记录</a>
       </nav>
 
@@ -842,6 +873,53 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           )}
         </section>
 
+        <section className="panel stack-md feedback-admin-panel" id="admin-feedback">
+          <div className="admin-section-toolbar">
+            <div className="stack-sm">
+              <p className="meta-text">User Feedback</p>
+              <h2 className="section-title">用户反馈</h2>
+              <p className="body-copy">只读查看账号页提交的来源偏好、反感来源、Bug 和其它建议。</p>
+            </div>
+            <span className="status-pill" data-status="pending">
+              {feedbackItems.length} 条
+            </span>
+          </div>
+
+          {feedbackItems.length ? (
+            <div className="feedback-admin-list">
+              {feedbackItems.map((item) => (
+                <article className="feedback-admin-card" key={item.id}>
+                  <div className="rated-article-heading">
+                    <span className="status-pill" data-status={item.feedbackType === "bug" ? "failed" : "sent"}>
+                      {formatFeedbackType(item.feedbackType)}
+                    </span>
+                    <div>
+                      <h3>{item.sourceName || formatFeedbackSourceKind(item.sourceKind) || "未填写来源"}</h3>
+                      <p className="meta-text">
+                        {item.userEmail ?? "用户已删除"} · {formatDateTime(item.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="body-copy">{item.message}</p>
+                  <div className="detail-grid">
+                    <Detail label="来源类型" value={formatFeedbackSourceKind(item.sourceKind)} />
+                    <Detail label="用户 ID" value={item.userId ?? "已清空"} />
+                  </div>
+                  {item.sourceUrl ? (
+                    <a className="secondary-button state-transition feedback-source-link" href={item.sourceUrl} target="_blank" rel="noreferrer">
+                      查看链接
+                    </a>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="status-message" data-status="warning">
+              暂无用户反馈。
+            </div>
+          )}
+        </section>
+
         <section className="panel stack-md send-record-workspace" id="admin-records">
           <div className="admin-section-toolbar">
             <div className="stack-sm">
@@ -1109,6 +1187,38 @@ function formatDateTime(value: string | null) {
 
 function formatScore(value: number) {
   return Number.isFinite(value) ? value.toFixed(1).replace(/\.0$/, "") : "0";
+}
+
+function formatFeedbackType(value: string) {
+  if (value === "liked_source") {
+    return "喜欢来源";
+  }
+
+  if (value === "disliked_source") {
+    return "不喜欢来源";
+  }
+
+  if (value === "bug") {
+    return "Bug";
+  }
+
+  return "其它建议";
+}
+
+function formatFeedbackSourceKind(value: string | null) {
+  if (value === "wechat") {
+    return "公众号";
+  }
+
+  if (value === "website") {
+    return "网站";
+  }
+
+  if (value === "other") {
+    return "其它";
+  }
+
+  return "未填写";
 }
 
 function mapHealthStatus(value: string) {

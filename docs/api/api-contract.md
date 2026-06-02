@@ -382,6 +382,7 @@ POST /api/admin/source-config
 GET /api/admin/rated-articles?sourceId=...&sortBy=assessedAt&limit=50
 GET /api/admin/send-records
 GET /api/admin/send-records/:runId
+GET /api/admin/feedback?limit=50&type=liked_source
 POST /api/admin/resend
 ```
 
@@ -401,15 +402,32 @@ type DailySendQuota = {
 
 `/api/admin/rated-articles` 通过主后端代理 Article Source Hub，返回来源列表和已评分文章列表。已评分文章只读展示 `qualityScore`、`scoreImportance`、`scoreTimeliness`、`scoreAccessibility`、`scoreCredibility`，支持按来源筛选，并支持 `sortBy=assessedAt` 或 `sortBy=publishedAt`。文章 `title` 优先使用 Article Source Hub 的 `aiTitle`，`originalTitle` 保留原始公众号/RSS 标题用于溯源。
 
+`/api/admin/feedback` 只读返回账号页提交的用户反馈，支持 `limit` 和 `type` 筛选。`type` 可选 `liked_source`、`disliked_source`、`bug`、`other`。
+
+```ts
+type AdminFeedbackItem = {
+  id: string;
+  userId: string | null;
+  userEmail: string | null;
+  feedbackType: "liked_source" | "disliked_source" | "bug" | "other";
+  sourceKind: "wechat" | "website" | "other" | null;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  message: string;
+  createdAt: string;
+};
+```
+
 ## 当前账号接口
 
-普通账号接口必须携带用户会话 token。账号管理页面使用这些接口修改昵称、绑定邮箱和登录密码。
+普通账号接口必须携带用户会话 token。账号管理页面使用这些接口修改昵称、绑定邮箱、登录密码和提交结构化反馈。
 
 ```text
 GET /api/me
 POST /api/account/profile
 POST /api/account/email/request-code
 POST /api/account/email/confirm
+POST /api/account/feedback
 POST /api/auth/set-password
 POST /api/subscription
 ```
@@ -434,6 +452,20 @@ type PublicUser = {
 邮箱变更必须先向新邮箱发送验证码，再用同一登录会话确认。确认后当前会话继续有效，历史发送记录仍按 `userId` 归属，不按旧邮箱补偿查询。
 
 订阅连续天数以 `subscriptionActivatedAt` 为起点严格计算。暂停订阅或退订会清空该字段；重新启用会从当前时间重新开始计算。
+
+账号反馈提交体：
+
+```ts
+type AccountFeedbackInput = {
+  feedbackType: "liked_source" | "disliked_source" | "bug" | "other";
+  sourceKind?: "wechat" | "website" | "other" | null;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  message: string;
+};
+```
+
+保存规则：`message` 必填且最多 1200 字，`sourceName` 最多 120 字，`sourceUrl` 可选但必须是 `http` 或 `https` URL。反馈只入库供后台只读查看，不会自动修改来源池配置。
 
 ## 当前偏好接口
 

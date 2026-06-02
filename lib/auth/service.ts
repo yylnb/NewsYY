@@ -1,6 +1,10 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type {
+  AccountFeedbackInput,
+  AccountFeedbackItem,
+  AccountFeedbackSourceKind,
+  AccountFeedbackType,
   ContentStyle,
   KeywordMapByTopic,
   PublicUser,
@@ -259,6 +263,24 @@ export async function updateUserProfile(userId: string, displayNameInput: string
   return toPublicUser(user);
 }
 
+export async function createUserFeedback(userId: string, feedbackInput: Partial<AccountFeedbackInput>) {
+  ensureDatabaseConfigured();
+  const feedback = normalizeAccountFeedback(feedbackInput);
+  const prisma = getPrismaClient();
+  const created = await prisma.userFeedback.create({
+    data: {
+      userId,
+      feedbackType: feedback.feedbackType,
+      sourceKind: feedback.sourceKind,
+      sourceName: feedback.sourceName,
+      sourceUrl: feedback.sourceUrl,
+      message: feedback.message,
+    },
+  });
+
+  return toAccountFeedbackItem(created);
+}
+
 export async function requestUserEmailChangeCode(userId: string, emailInput: string) {
   ensureDatabaseConfigured();
   const email = normalizeAndValidateEmail(emailInput);
@@ -495,6 +517,104 @@ function normalizeDisplayName(value: string) {
   }
 
   return displayName || null;
+}
+
+function normalizeAccountFeedback(input: Partial<AccountFeedbackInput>): AccountFeedbackInput {
+  const feedbackType = normalizeFeedbackType(input.feedbackType);
+  const sourceKind = feedbackType === "bug" ? null : normalizeFeedbackSourceKind(input.sourceKind);
+  const sourceName = normalizeOptionalText(input.sourceName, 120);
+  const sourceUrl = normalizeOptionalUrl(input.sourceUrl);
+  const message = normalizeRequiredText(input.message, 1200, "反馈说明不能为空");
+
+  return {
+    feedbackType,
+    sourceKind,
+    sourceName,
+    sourceUrl,
+    message,
+  };
+}
+
+function normalizeFeedbackType(value: unknown): AccountFeedbackType {
+  if (value === "liked_source" || value === "disliked_source" || value === "bug" || value === "other") {
+    return value;
+  }
+
+  throw new AuthError("反馈类型不合法");
+}
+
+function normalizeFeedbackSourceKind(value: unknown): AccountFeedbackSourceKind | null {
+  if (value === "wechat" || value === "website" || value === "other") {
+    return value;
+  }
+
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  throw new AuthError("来源类型不合法");
+}
+
+function normalizeOptionalText(value: unknown, maxLength: number) {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const text = value.trim();
+  if (!text) {
+    return null;
+  }
+
+  if (text.length > maxLength) {
+    throw new AuthError(`文本长度不能超过 ${maxLength} 个字符`);
+  }
+
+  return text;
+}
+
+function normalizeRequiredText(value: unknown, maxLength: number, emptyMessage: string) {
+  if (typeof value !== "string") {
+    throw new AuthError(emptyMessage);
+  }
+
+  const text = value.trim();
+  if (!text) {
+    throw new AuthError(emptyMessage);
+  }
+
+  if (text.length > maxLength) {
+    throw new AuthError(`反馈说明不能超过 ${maxLength} 个字符`);
+  }
+
+  return text;
+}
+
+function normalizeOptionalUrl(value: unknown) {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const text = value.trim();
+  if (!text) {
+    return null;
+  }
+
+  if (text.length > 1000) {
+    throw new AuthError("URL 不能超过 1000 个字符");
+  }
+
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new AuthError("URL 格式不合法");
+  }
+
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new AuthError("URL 必须使用 http 或 https");
+  }
+
+  return url.toString();
 }
 
 function normalizeBriefPreferences(input: BriefPreferencesInput): UserBriefPreferences {
@@ -787,5 +907,26 @@ function toPublicUser(user: {
     hasPassword: Boolean(user.passwordHash),
     createdAt: user.createdAt.toISOString(),
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+  };
+}
+
+function toAccountFeedbackItem(feedback: {
+  id: string;
+  feedbackType: string;
+  sourceKind: string | null;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  message: string;
+  createdAt: Date;
+}): AccountFeedbackItem {
+  return {
+    id: feedback.id,
+    feedbackType: normalizeFeedbackType(feedback.feedbackType),
+    sourceKind:
+      feedback.sourceKind === "wechat" || feedback.sourceKind === "website" || feedback.sourceKind === "other" ? feedback.sourceKind : null,
+    sourceName: feedback.sourceName,
+    sourceUrl: feedback.sourceUrl,
+    message: feedback.message,
+    createdAt: feedback.createdAt.toISOString(),
   };
 }

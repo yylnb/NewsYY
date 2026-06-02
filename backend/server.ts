@@ -5,6 +5,7 @@ import {
   authenticateAdminRequest,
   getAdminOverview,
   listAdminRatedArticles,
+  listAdminFeedback,
   getAdminSendRecord,
   getAdminSourceConfiguration,
   listAdminSendRecords,
@@ -15,6 +16,7 @@ import {
   AuthError,
   authenticateSession,
   confirmUserEmailChange,
+  createUserFeedback,
   loginWithPassword,
   requestEmailLoginCode,
   requestUserEmailChangeCode,
@@ -26,7 +28,7 @@ import {
   verifyEmailLoginCode,
 } from "../lib/auth/service.ts";
 import { suggestPreferenceExpansion } from "../lib/auth/preference-suggestions.ts";
-import type { UserBriefPreferences } from "../lib/auth/types.ts";
+import type { AccountFeedbackInput, UserBriefPreferences } from "../lib/auth/types.ts";
 import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import {
   DAILY_SUCCESSFUL_SEND_LIMIT,
@@ -126,6 +128,17 @@ export function createBackendServer() {
           ok: true,
           user: updatedUser,
           message: "绑定邮箱已更新。",
+        });
+      }
+
+      if (request.method === "POST" && requestUrl.pathname === "/api/account/feedback") {
+        const user = await authenticateSession(readHeader(request, "authorization"));
+        const body = (await readJsonBody(request)) as Partial<AccountFeedbackInput> | null;
+        const feedback = await createUserFeedback(user.id, body ?? {});
+        return sendJson(response, 200, {
+          ok: true,
+          feedback,
+          message: "反馈已提交。谢谢你帮我们改进每日晨报。",
         });
       }
 
@@ -297,6 +310,18 @@ export function createBackendServer() {
           return sendJson(response, 200, {
             ok: true,
             ...result,
+          });
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/admin/feedback") {
+          const limit = Number(requestUrl.searchParams.get("limit") ?? "50");
+          const feedbackItems = await listAdminFeedback({
+            limit: Number.isFinite(limit) ? limit : 50,
+            type: requestUrl.searchParams.get("type") ?? undefined,
+          });
+          return sendJson(response, 200, {
+            ok: true,
+            feedbackItems,
           });
         }
 

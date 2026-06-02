@@ -1,4 +1,5 @@
 import type { SendBriefResponse, SendRecordDetail, SendRecordSummary } from "../brief/types.ts";
+import type { AccountFeedbackSourceKind, AccountFeedbackType } from "../auth/types.ts";
 import type { AdminSourceConfig, ArticleHubSyncResult } from "./source-config.ts";
 
 export type AdminHealthChecks = {
@@ -72,6 +73,18 @@ export type AdminRatedArticle = {
   scoreCredibility: number;
 };
 
+export type AdminFeedbackItem = {
+  id: string;
+  userId: string | null;
+  userEmail: string | null;
+  feedbackType: AccountFeedbackType;
+  sourceKind: AccountFeedbackSourceKind | null;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  message: string;
+  createdAt: string;
+};
+
 export type AdminOverviewResponse =
   | {
       ok: true;
@@ -139,6 +152,16 @@ export type AdminRatedArticlesResponse =
       ok: true;
       sources: AdminRatedArticleSource[];
       articles: AdminRatedArticle[];
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type AdminFeedbackResponse =
+  | {
+      ok: true;
+      feedbackItems: AdminFeedbackItem[];
     }
   | {
       ok: false;

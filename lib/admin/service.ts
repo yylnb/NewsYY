@@ -26,7 +26,7 @@ import {
   syncSourceConfigToArticleHub,
   type AdminSourceConfig,
 } from "./source-config.ts";
-import type { AdminOverview, AdminRatedArticle, AdminRatedArticleSource } from "./types.ts";
+import type { AdminFeedbackItem, AdminOverview, AdminRatedArticle, AdminRatedArticleSource } from "./types.ts";
 
 type ArticleHubListResponse = {
   ok?: boolean;
@@ -163,6 +163,31 @@ export async function listAdminSendRecords(options?: {
   return listSendRecords(options?.limit ?? 20, {
     status: options?.status,
   });
+}
+
+export async function listAdminFeedback(options?: {
+  limit?: number;
+  type?: string;
+}): Promise<AdminFeedbackItem[]> {
+  ensureDatabaseConfigured();
+  const prisma = getPrismaClient();
+  const feedbackType = normalizeFeedbackTypeFilter(options?.type);
+  const feedbackItems = await prisma.userFeedback.findMany({
+    where: feedbackType ? { feedbackType } : undefined,
+    orderBy: {
+      createdAt: "desc",
+    },
+    take: Math.min(Math.max(options?.limit ?? 50, 1), 100),
+    include: {
+      user: {
+        select: {
+          email: true,
+        },
+      },
+    },
+  });
+
+  return feedbackItems.map(toAdminFeedbackItem);
 }
 
 export async function resendBriefFromRecord(originalRunId: string): Promise<SendBriefResponse> {
@@ -337,6 +362,45 @@ function summarizeFailureReasons(
     }))
     .sort((left, right) => right.count - left.count)
     .slice(0, 5);
+}
+
+function normalizeFeedbackTypeFilter(value: string | undefined) {
+  if (!value) {
+    return undefined;
+  }
+
+  if (value === "liked_source" || value === "disliked_source" || value === "bug" || value === "other") {
+    return value;
+  }
+
+  throw new AdminError("反馈类型筛选不合法");
+}
+
+function toAdminFeedbackItem(feedback: {
+  id: string;
+  userId: string | null;
+  feedbackType: string;
+  sourceKind: string | null;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  message: string;
+  createdAt: Date;
+  user: {
+    email: string;
+  } | null;
+}): AdminFeedbackItem {
+  return {
+    id: feedback.id,
+    userId: feedback.userId,
+    userEmail: feedback.user?.email ?? null,
+    feedbackType: normalizeFeedbackTypeFilter(feedback.feedbackType) ?? "other",
+    sourceKind:
+      feedback.sourceKind === "wechat" || feedback.sourceKind === "website" || feedback.sourceKind === "other" ? feedback.sourceKind : null,
+    sourceName: feedback.sourceName,
+    sourceUrl: feedback.sourceUrl,
+    message: feedback.message,
+    createdAt: feedback.createdAt.toISOString(),
+  };
 }
 
 function ensureDatabaseConfigured() {

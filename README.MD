@@ -20,11 +20,11 @@ NewsYY-v2 负责最终用户体验：
 - 手动发送：在首页触发今日晨报发送，并按用户限制每日成功发送 2 封，避免误触和重复测试造成邮件轰炸。
 - AI 生成：优先基于 Article Source Hub 入库素材生成稳定 JSON，再渲染为邮件内容。
 - 邮件投递：通过 Resend 发送 HTML 邮件。
-- 用户系统：邮箱验证码登录、密码登录、会话 token、账号管理、订阅启停和退订链接。
+- 用户系统：邮箱验证码登录、密码登录、会话 token、账号管理、结构化反馈、订阅启停和退订链接。
 - 偏好设置：细主题、按主题拆分的预设关键词/自定义关键词、排除词、内容风格、常看来源。
 - 定时发送：`npm run send:scheduled` 支持按用户设定时间发送、失败重试和同日去重。
 - 历史记录：普通用户查看最近发送状态、日期、收件邮箱和晨报摘要；技术信息默认折叠，完整晨报可按需展开，移动端发送列表分页展示。
-- 管理后台：查看用户数、成功率、健康检查、来源配置、发送记录、失败日志、已评分文章评分，并基于历史内容手动重发。
+- 管理后台：查看用户数、成功率、健康检查、来源配置、用户反馈、发送记录、失败日志、已评分文章评分，并基于历史内容手动重发。
 - 文章来源池：`article-source-hub/` 支持 RSS / WeChat 采集、DeepSeek 四维评分、AI 编辑标题、规则打标和文章查询 API。
 
 ## 技术栈
@@ -240,6 +240,7 @@ cron / 手动执行 npm run send:scheduled
 - `POST /api/account/profile`
 - `POST /api/account/email/request-code`
 - `POST /api/account/email/confirm`
+- `POST /api/account/feedback`
 - `POST /api/subscription`
 - `GET /api/unsubscribe?token=...`
 
@@ -256,6 +257,7 @@ cron / 手动执行 npm run send:scheduled
 - `GET /api/admin/source-config`
 - `GET /api/admin/send-records`
 - `GET /api/admin/send-records/:runId`
+- `GET /api/admin/feedback`
 - `POST /api/admin/resend`
 
 ## 目录结构

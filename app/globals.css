@@ -1065,6 +1065,15 @@ a.secondary-button:hover {
   padding: var(--space-5);
 }
 
+.feedback-panel {
+  display: grid;
+}
+
+.feedback-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .account-box {
   background: rgb(255 249 238 / 0.55);
   border: 1px solid var(--border-subtle);
@@ -1678,6 +1687,11 @@ a.secondary-button:hover {
   gap: var(--space-3);
 }
 
+.feedback-admin-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
 .rated-article-card {
   background: rgb(255 249 238 / 0.68);
   border: 1px solid var(--border-subtle);
@@ -1686,6 +1700,24 @@ a.secondary-button:hover {
   gap: var(--space-4);
   grid-template-columns: minmax(0, 1fr) minmax(13rem, 0.35fr);
   padding: var(--space-4);
+}
+
+.feedback-admin-card {
+  background: rgb(255 249 238 / 0.68);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.feedback-admin-card .body-copy {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.feedback-source-link {
+  justify-self: start;
 }
 
 .rated-article-heading {
@@ -1826,6 +1858,10 @@ a.secondary-button:hover {
 @media (min-width: 1024px) {
   .account-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .feedback-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .history-grid {
