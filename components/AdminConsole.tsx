@@ -14,6 +14,7 @@ import type {
   AdminSourceConfigUpdateResponse,
 } from "@/lib/admin/types";
 import type { SendRecordDetail, SendRecordSummary } from "@/lib/brief/types";
+import { BrandLockup } from "@/components/BrandLockup";
 
 type WechatSourceDraftRow = {
   id: string;
@@ -487,10 +488,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   return (
     <div className="app-shell app-frame">
       <header className="site-nav glass-panel">
-        <a className="brand-lockup" href="/">
-          <span className="brand-mark">晨</span>
-          <span>每日晨报</span>
-        </a>
+        <BrandLockup />
         <span className="env-chip">{adminToken ? "管理员已加载" : "等待令牌"}</span>
       </header>
 

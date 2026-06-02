@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { BrandLockup } from "@/components/BrandLockup";
 
 const NAV_ITEMS = [
   { href: "/", label: "首页" },
@@ -14,10 +15,7 @@ export function UserNav({ statusLabel }: { statusLabel: string }) {
 
   return (
     <header className="site-nav glass-panel">
-      <a className="brand-lockup" href="/">
-        <span className="brand-mark">晨</span>
-        <span>每日晨报</span>
-      </a>
+      <BrandLockup />
       <nav className="nav-links" aria-label="主导航">
         {NAV_ITEMS.map((item) => (
           <a key={item.href} href={item.href} data-current={pathname === item.href ? "true" : undefined}>
