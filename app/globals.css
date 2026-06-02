@@ -1065,8 +1065,16 @@ a.secondary-button:hover {
   padding: var(--space-5);
 }
 
+.account-card-heading {
+  align-content: start;
+}
+
 .feedback-panel {
   display: grid;
+}
+
+.feedback-status-message {
+  margin: 0;
 }
 
 .feedback-grid {
@@ -1862,6 +1870,10 @@ a.secondary-button:hover {
 
   .feedback-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .account-card-heading {
+    min-height: 10.25rem;
   }
 
   .history-grid {

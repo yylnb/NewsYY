@@ -209,6 +209,90 @@
       "enabled": true,
       "priority": 85,
       "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779873959311",
+      "accountName": "安德烈的环球旅行",
+      "enabled": true,
+      "priority": 60,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779873980311",
+      "accountName": "AginxOS",
+      "enabled": true,
+      "priority": 65,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779874009318",
+      "accountName": "实况足球",
+      "enabled": true,
+      "priority": 85,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779874057486",
+      "accountName": "中科院物理所",
+      "enabled": true,
+      "priority": 75,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779883595355",
+      "accountName": "界面新闻",
+      "enabled": true,
+      "priority": 70,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779883612181",
+      "accountName": "国信证券东东",
+      "enabled": true,
+      "priority": 85,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779978358277",
+      "accountName": "蓝鲸体育",
+      "enabled": true,
+      "priority": 80,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779978365725",
+      "accountName": "LOGO大师",
+      "enabled": true,
+      "priority": 70,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779978372424",
+      "accountName": "舟远讲娱乐",
+      "enabled": true,
+      "priority": 60,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779978399062",
+      "accountName": "雷科技",
+      "enabled": true,
+      "priority": 80,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779978423821",
+      "accountName": "腾讯科技",
+      "enabled": true,
+      "priority": 90,
+      "maxPagesPerRun": 1
+    },
+    {
+      "id": "wechat-1779978432133",
+      "accountName": "足球之外",
+      "enabled": true,
+      "priority": 75,
+      "maxPagesPerRun": 1
     }
   ],
   "websiteSources": [
@@ -232,7 +316,14 @@
       "feedUrl": "https://aibusiness.com/rss.xml",
       "enabled": true,
       "priority": 70
+    },
+    {
+      "id": "website-1779978291343",
+      "name": "AIHot",
+      "feedUrl": "https://aihot.virxact.com/feed/all.xml",
+      "enabled": true,
+      "priority": 70
     }
   ],
-  "updatedAt": "2026-05-27T04:00:45.957Z"
+  "updatedAt": "2026-05-28T14:27:22.838Z"
 }

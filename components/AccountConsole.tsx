@@ -28,6 +28,8 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [feedbackMessage, setFeedbackMessage] = useState("");
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [actionStatus, setActionStatus] = useState<"idle" | "loading" | "failed">("idle");
+  const [feedbackStatus, setFeedbackStatus] = useState<"idle" | "loading" | "failed" | "succeeded">("idle");
+  const [feedbackStatusMessage, setFeedbackStatusMessage] = useState("");
   const [message, setMessage] = useState("正在读取账号信息。");
   const [emailCodeRequested, setEmailCodeRequested] = useState(false);
 
@@ -62,7 +64,7 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       setDisplayName(payload.user.displayName ?? "");
       setNewEmail(payload.user.email);
       setLoadStatus("ready");
-      setMessage("账号信息已载入。");
+      setMessage("");
     } catch (error) {
       window.localStorage.removeItem("newsyy.authToken");
       setAuthToken("");
@@ -214,8 +216,8 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       return;
     }
 
-    setActionStatus("loading");
-    setMessage("");
+    setFeedbackStatus("loading");
+    setFeedbackStatusMessage("");
 
     try {
       const response = await fetch(toApiUrl(apiBaseUrl, "/api/account/feedback"), {
@@ -243,11 +245,11 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       setFeedbackSourceName("");
       setFeedbackSourceUrl("");
       setFeedbackMessage("");
-      setActionStatus("idle");
-      setMessage(payload.message);
+      setFeedbackStatus("succeeded");
+      setFeedbackStatusMessage(payload.message);
     } catch (error) {
-      setActionStatus("failed");
-      setMessage(error instanceof Error ? error.message : "反馈提交失败");
+      setFeedbackStatus("failed");
+      setFeedbackStatusMessage(error instanceof Error ? error.message : "反馈提交失败");
     }
   }
 
@@ -281,13 +283,15 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           </section>
         ) : (
           <>
-            <div className="status-message" data-status={actionStatus === "failed" ? "warning" : "success"}>
-              {actionStatus === "loading" ? "处理中..." : message}
-            </div>
+            {actionStatus === "loading" || message ? (
+              <div className="status-message" data-status={actionStatus === "failed" ? "warning" : "success"}>
+                {actionStatus === "loading" ? "处理中..." : message}
+              </div>
+            ) : null}
 
             <section className="account-grid">
               <form className="panel account-panel stack-md" onSubmit={saveProfile}>
-                <div className="section-heading">
+                <div className="section-heading account-card-heading">
                   <span className="section-kicker">Profile</span>
                   <h2 className="section-title">昵称</h2>
                   <p className="body-copy">昵称只用于站内展示，不影响登录邮箱和发送记录。</p>
@@ -309,7 +313,7 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
               </form>
 
               <form className="panel account-panel stack-md" onSubmit={confirmEmailChange}>
-                <div className="section-heading">
+                <div className="section-heading account-card-heading">
                   <span className="section-kicker">Email</span>
                   <h2 className="section-title">绑定邮箱</h2>
                   <p className="body-copy">更换邮箱需要先验证新邮箱。通过后，后续登录和晨报发送都会使用新邮箱。</p>
@@ -349,7 +353,7 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
               </form>
 
               <form className="panel account-panel stack-md" onSubmit={setPassword}>
-                <div className="section-heading">
+                <div className="section-heading account-card-heading">
                   <span className="section-kicker">Password</span>
                   <h2 className="section-title">{user?.hasPassword ? "更新密码" : "设置密码"}</h2>
                   <p className="body-copy">密码长度需要在 8 到 128 个字符之间。设置后可以用邮箱和密码登录。</p>
@@ -452,10 +456,16 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 </label>
 
                 <div className="button-row">
-                  <button className="primary-button state-transition" type="submit" disabled={actionStatus === "loading"}>
-                    提交反馈
+                  <button className="primary-button state-transition" type="submit" disabled={feedbackStatus === "loading"}>
+                    {feedbackStatus === "loading" ? "正在提交" : "提交反馈"}
                   </button>
                 </div>
+
+                {feedbackStatusMessage ? (
+                  <div className="status-message feedback-status-message" data-status={feedbackStatus === "failed" ? "warning" : "success"}>
+                    {feedbackStatusMessage}
+                  </div>
+                ) : null}
               </form>
             </section>
           </>
