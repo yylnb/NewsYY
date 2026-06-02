@@ -1071,3 +1071,35 @@ public/assets/brief-preferences.png
 ### 经验
 
 生成图用于工具型界面时，不能只看图片本身是否好看，还要看它和面板、背景、信息层级的关系。装饰性图片应尽量无文字、无 logo、低对比、低饱和，并通过渐变、遮罩、透明度和裁切融入页面；准确业务规则仍然应该用真实 UI 文本和数据表达。
+
+## 案例 33：临时 Playwright 包能跑 CLI，不一定能被 Node require
+
+### 尝试
+
+改造 `/history` 后，为了不依赖真实登录态和数据库记录，准备用 Playwright 在浏览器里拦截 `/api/send-records*`，注入假发送记录，验证桌面端和移动端的折叠、分页和晨报展开状态。
+
+### 碰壁
+
+项目本身没有安装 `playwright` 依赖。先把项目 `node_modules` 加到 Node REPL 仍然无法 `import("playwright")`；再尝试：
+
+```powershell
+npm.cmd exec --yes --package=playwright -- node -e "const { chromium } = require('playwright')"
+```
+
+命令里的临时包没有暴露给当前 `node -e` 的 CommonJS `require()`，仍然报 `Cannot find module 'playwright'`。同时，`npm.cmd exec --yes --package=playwright -- playwright --version` 可以成功输出版本，说明 CLI 可用，但不等于 Node 脚本可直接 require 这个临时包。
+
+### 纠正
+
+没有把 Playwright 加入项目依赖，也没有写临时测试文件污染仓库。验证改为三层：
+
+- `npm.cmd run typecheck` 验证类型。
+- `Invoke-WebRequest http://localhost:3000/history` 触发 Next 编译并确认返回 200。
+- 静态检查用户端组件里不再直接渲染 `Backend`、英文状态或列表中的 `runId`；`runId` 只保留为 React key 和折叠技术信息。
+
+### 成功
+
+`/history` 在 dev server 中成功编译并返回 200，`git diff --check` 通过，类型检查通过。发送记录页面完成用户化改造：普通视图只显示发送状态、日期、邮箱和晨报摘要，技术信息折叠，移动端历史列表按 6 条分页展开。
+
+### 经验
+
+临时 CLI 包和 Node 可导入依赖是两回事。需要浏览器级拦截验证时，最好使用项目已有的 Playwright 依赖或专门的测试脚本；如果当前任务只是 UI 展示改造，且不适合引入依赖，应明确降级到编译、HTTP 和静态断言验证，并在最终说明里写清楚浏览器拦截验证未执行。

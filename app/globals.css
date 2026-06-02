@@ -1358,6 +1358,28 @@ a.secondary-button:hover {
   gap: var(--space-3);
 }
 
+.history-list-content {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.history-list-toggle {
+  display: none;
+  justify-self: start;
+}
+
+.history-pagination {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: space-between;
+}
+
+.history-pagination .secondary-button {
+  min-width: 5.5rem;
+}
+
 .admin-list {
   display: grid;
   gap: var(--space-3);
@@ -1566,6 +1588,28 @@ a.secondary-button:hover {
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
+}
+
+.technical-detail-panel {
+  background: rgb(255 249 238 / 0.42);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+}
+
+.technical-detail-panel summary {
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.technical-detail-panel .detail-grid {
+  margin-top: var(--space-3);
+}
+
+.brief-expand-button {
+  justify-self: start;
 }
 
 .metrics-grid {
@@ -1905,6 +1949,26 @@ a.secondary-button:hover {
   .history-list-panel,
   .history-detail-panel {
     padding: var(--space-4);
+  }
+
+  .history-list-toggle {
+    display: inline-flex;
+    justify-self: stretch;
+  }
+
+  .history-list-content[data-expanded="false"] {
+    display: none;
+  }
+
+  .history-pagination {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .history-pagination .secondary-button {
+    min-width: 0;
+    padding-inline: var(--space-2);
+    white-space: normal;
   }
 
   .value-strip {
