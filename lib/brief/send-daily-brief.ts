@@ -5,9 +5,9 @@ import type {
   DailyBriefSection,
   SectionSearchMeta,
   SectionSearchResults,
+  SendBriefCompletionResponse,
   SendBriefErrorCode,
   SendBriefErrorResponse,
-  SendBriefResponse,
   SendBriefSuccessResponse,
   SearchResult,
 } from "./types.ts";
@@ -35,6 +35,7 @@ import { getCanonicalKeyword, normalizeKeywordToken } from "./topic-taxonomy.ts"
 export type SendDailyBriefOptions = {
   idempotencyKey?: string;
   preferences?: UserBriefPreferences;
+  skipCreateRecord?: boolean;
   runId?: string;
   userId?: string;
   unsubscribeUrl?: string;
@@ -78,11 +79,13 @@ export function validateSendBriefInput(runId: string, recipientEmail: string) {
 export async function sendDailyBrief(
   recipientEmail: string,
   options: SendDailyBriefOptions = {},
-): Promise<SendBriefResponse> {
+): Promise<SendBriefCompletionResponse> {
   const runId = options.runId ?? createRunId();
 
   try {
-    await createSendRecord(runId, recipientEmail.trim(), options.userId);
+    if (!options.skipCreateRecord) {
+      await createSendRecord(runId, recipientEmail.trim(), options.userId);
+    }
     const normalizedEmail = validateSendBriefInput(runId, recipientEmail);
     const date = getBeijingDate();
 

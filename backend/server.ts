@@ -29,9 +29,11 @@ import {
 } from "../lib/auth/service.ts";
 import { suggestPreferenceExpansion } from "../lib/auth/preference-suggestions.ts";
 import type { AccountFeedbackInput, UserBriefPreferences } from "../lib/auth/types.ts";
-import { sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
+import { createRunId, sendDailyBrief } from "../lib/brief/send-daily-brief.ts";
 import {
   DAILY_SUCCESSFUL_SEND_LIMIT,
+  createSendRecord,
+  findPendingUserSendOnBeijingDate,
   getUserDailySendQuota,
   getSendRecord,
   getUserSendRecord,
@@ -375,6 +377,17 @@ export function createBackendServer() {
       }
 
       if (request.method === "POST" && requestUrl.pathname === "/api/send-brief") {
+        if (!hasDatabaseConnectionString()) {
+          return sendJson(response, 503, {
+            ok: false,
+            runId: "database_required",
+            status: "failed",
+            failedStep: "validate",
+            errorCode: "UNKNOWN_ERROR",
+            message: "后端进程未加载 DATABASE_URL，请重启后端服务。",
+          });
+        }
+
         const authHeader = readHeader(request, "authorization");
 
         if (!authHeader) {
@@ -401,7 +414,8 @@ export function createBackendServer() {
           });
         }
 
-        const quota = await getUserDailySendQuota(user.id, getBeijingDate());
+        const date = getBeijingDate();
+        const quota = await getUserDailySendQuota(user.id, date);
         if (quota.sentCount >= DAILY_SUCCESSFUL_SEND_LIMIT) {
           return sendJson(response, 429, {
             ok: false,
@@ -413,12 +427,50 @@ export function createBackendServer() {
           });
         }
 
-        const result = await sendDailyBrief(user.email, {
-          userId: user.id,
-          preferences: user.preferences,
-          unsubscribeUrl: createUnsubscribeUrl(user.unsubscribeToken),
+        const pendingRecord = await findPendingUserSendOnBeijingDate(user.id, date);
+        if (pendingRecord) {
+          return sendJson(response, 202, {
+            ok: true,
+            runId: pendingRecord.runId,
+            status: "pending",
+          });
+        }
+
+        const runId = createRunId();
+        const recordCreated = await createSendRecord(runId, user.email, user.id);
+
+        if (!recordCreated) {
+          return sendJson(response, 500, {
+            ok: false,
+            runId,
+            status: "failed",
+            failedStep: "validate",
+            errorCode: "UNKNOWN_ERROR",
+            message: "发送任务创建失败，请稍后重试。",
+          });
+        }
+
+        setTimeout(() => {
+          void sendDailyBrief(user.email, {
+            runId,
+            userId: user.id,
+            preferences: user.preferences,
+            skipCreateRecord: true,
+            unsubscribeUrl: createUnsubscribeUrl(user.unsubscribeToken),
+          }).then((result) => {
+            console.log("[send-brief] async task completed", {
+              runId,
+              ok: result.ok,
+              status: result.status,
+            });
+          });
+        }, 0);
+
+        return sendJson(response, 202, {
+          ok: true,
+          runId,
+          status: "pending",
         });
-        return sendJson(response, result.ok ? 200 : 400, result);
       }
 
       return sendJson(response, 404, {

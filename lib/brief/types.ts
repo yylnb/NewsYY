@@ -113,6 +113,12 @@ export type SendBriefSuccessResponse = {
   brief: DailyBrief;
 };
 
+export type SendBriefPendingResponse = {
+  ok: true;
+  runId: string;
+  status: "pending";
+};
+
 export type SendBriefErrorCode =
   | "INVALID_RECIPIENT_EMAIL"
   | "MISSING_RESEND_API_KEY"
@@ -138,7 +144,9 @@ export type SendBriefErrorResponse = {
   message: string;
 };
 
-export type SendBriefResponse = SendBriefSuccessResponse | SendBriefErrorResponse;
+export type SendBriefCompletionResponse = SendBriefSuccessResponse | SendBriefErrorResponse;
+
+export type SendBriefResponse = SendBriefPendingResponse | SendBriefCompletionResponse;
 
 export type StepState = "pending" | "active" | "done" | "failed";
 

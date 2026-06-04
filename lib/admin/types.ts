@@ -1,4 +1,4 @@
-import type { SendBriefResponse, SendRecordDetail, SendRecordSummary } from "../brief/types.ts";
+import type { SendBriefCompletionResponse, SendRecordDetail, SendRecordSummary } from "../brief/types.ts";
 import type { AccountFeedbackSourceKind, AccountFeedbackType } from "../auth/types.ts";
 import type { AdminSourceConfig, ArticleHubSyncResult } from "./source-config.ts";
 
@@ -119,7 +119,7 @@ export type AdminResendResponse =
   | {
       ok: true;
       originalRunId: string;
-      result: SendBriefResponse;
+      result: SendBriefCompletionResponse;
     }
   | {
       ok: false;

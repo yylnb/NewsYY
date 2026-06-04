@@ -10,9 +10,13 @@ import type {
   VerifyLoginCodeResponse,
 } from "@/lib/auth/types";
 import type {
+  BriefFailedStep,
   DailyBrief,
+  SendBriefErrorCode,
   SendBriefResponse,
   SendBriefStatus,
+  SendRecordDetail,
+  SendRecordSummary,
   StepState,
 } from "@/lib/brief/types";
 import {
@@ -110,6 +114,31 @@ const DEFAULT_SEND_QUOTA: SendQuota = {
   hasSentToday: false,
 };
 
+const ACTIVE_SEND_RUN_ID_KEY = "newsyy.activeSendRunId";
+const ACTIVE_SEND_STARTED_AT_KEY = "newsyy.activeSendStartedAt";
+const SEND_POLL_INTERVAL_MS = 3000;
+const PROGRESS_STEP_DURATION_MS = 5000;
+
+type RecordsResponse =
+  | {
+      ok: true;
+      records: SendRecordSummary[];
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+type RecordResponse =
+  | {
+      ok: true;
+      record: SendRecordDetail;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
 export function BriefingConsole({
   apiBaseUrl,
   environmentLabel,
@@ -136,6 +165,8 @@ export function BriefingConsole({
   const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
   const [sendQuota, setSendQuota] = useState<SendQuota>(DEFAULT_SEND_QUOTA);
   const [quotaStatus, setQuotaStatus] = useState<"idle" | "loading" | "failed">("idle");
+  const [activeSendRunId, setActiveSendRunId] = useState("");
+  const [activeSendStartedAt, setActiveSendStartedAt] = useState(0);
 
   useEffect(() => {
     const storedToken = window.localStorage.getItem("newsyy.authToken") ?? "";
@@ -148,20 +179,121 @@ export function BriefingConsole({
     loadCurrentUser(storedToken);
   }, []);
 
+  useEffect(() => {
+    if (!authToken || !user || activeSendRunId) {
+      return;
+    }
+
+    const storedRunId = window.localStorage.getItem(ACTIVE_SEND_RUN_ID_KEY) ?? "";
+    if (!storedRunId) {
+      return;
+    }
+
+    const storedStartedAt = Number(window.localStorage.getItem(ACTIVE_SEND_STARTED_AT_KEY) ?? "");
+    beginActiveSend(storedRunId, Number.isFinite(storedStartedAt) && storedStartedAt > 0 ? storedStartedAt : Date.now());
+    setInlineError("已恢复上次未完成的发送任务，正在同步状态。");
+  }, [activeSendRunId, authToken, user]);
+
+  useEffect(() => {
+    if (!activeSendRunId) {
+      return;
+    }
+
+    function updateProgressByElapsedTime() {
+      const elapsed = Date.now() - activeSendStartedAt;
+
+      if (elapsed >= PROGRESS_STEP_DURATION_MS * 3) {
+        setStatus("sending");
+      } else if (elapsed >= PROGRESS_STEP_DURATION_MS * 2) {
+        setStatus("rendering");
+      } else if (elapsed >= PROGRESS_STEP_DURATION_MS) {
+        setStatus("generating");
+      } else {
+        setStatus("searching");
+      }
+    }
+
+    updateProgressByElapsedTime();
+    const timer = window.setInterval(updateProgressByElapsedTime, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [activeSendRunId, activeSendStartedAt]);
+
+  useEffect(() => {
+    if (!authToken || !activeSendRunId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function pollSendRecord() {
+      try {
+        const response = await fetch(
+          toApiUrl(apiBaseUrl, `/api/send-records/${encodeURIComponent(activeSendRunId)}`),
+          {
+            headers: {
+              Authorization: `Bearer ${authToken}`,
+            },
+            cache: "no-store",
+          },
+        );
+        const payload = (await response.json()) as RecordResponse;
+
+        if (cancelled) {
+          return;
+        }
+
+        if (!payload.ok) {
+          clearActiveSend();
+          setStatus("failed");
+          setResult({
+            ok: false,
+            runId: activeSendRunId,
+            status: "failed",
+            failedStep: "send",
+            errorCode: "UNKNOWN_ERROR",
+            message: response.status === 404 ? "发送记录已不可用，请重新发送。" : payload.message,
+          });
+          return;
+        }
+
+        applySendRecord(payload.record);
+      } catch {
+        if (!cancelled) {
+          setInlineError("连接中断，正在尝试从发送记录恢复状态。");
+        }
+      }
+    }
+
+    pollSendRecord();
+    const timer = window.setInterval(pollSendRecord, SEND_POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeSendRunId, apiBaseUrl, authToken]);
+
   const latestStatusLabel = useMemo(() => {
     if (!result) {
       return "尚未发送";
     }
 
-    return result.ok ? `成功 ${result.emailId}` : `失败 ${result.errorCode}`;
+    if (result.ok) {
+      return result.status === "sent" ? `成功 ${result.emailId}` : `发送中 ${result.runId}`;
+    }
+
+    return `失败 ${result.errorCode}`;
   }, [result]);
 
   const progressStates = useMemo(() => {
     return STEP_DEFINITIONS.map((step, index) => ({
       ...step,
-      state: resolveStepState(index, status),
+      state: resolveStepState(index, status, result && !result.ok ? result.failedStep : null),
     }));
-  }, [status]);
+  }, [result, status]);
 
   const selectedTopicKeys = useMemo(
     () => decodeTopicPreset(preferences.topicPreset),
@@ -196,12 +328,11 @@ export function BriefingConsole({
 
     try {
       setStatus("searching");
-
-      const progressTimers = [
-        window.setTimeout(() => setStatus("generating"), 220),
-        window.setTimeout(() => setStatus("rendering"), 440),
-        window.setTimeout(() => setStatus("sending"), 660),
-      ];
+      setResult({
+        ok: true,
+        runId: "starting",
+        status: "pending",
+      });
 
       const response = await fetch(toApiUrl(apiBaseUrl, "/api/send-brief"), {
         method: "POST",
@@ -212,19 +343,34 @@ export function BriefingConsole({
         body: JSON.stringify({}),
       });
 
-      progressTimers.forEach((timer) => window.clearTimeout(timer));
       const payload = (await response.json()) as SendBriefResponse;
       setResult(payload);
 
       if (payload.ok) {
+        if (payload.status === "pending") {
+          beginActiveSend(payload.runId);
+          setInlineError("");
+          return;
+        }
+
+        completeActiveSend();
         setBrief(payload.brief);
         setStatus("sent");
         await loadSendQuota(authToken);
         return;
       }
 
+      completeActiveSend();
       setStatus("failed");
     } catch {
+      const recovered = await recoverPendingSend(authToken);
+
+      if (recovered) {
+        setInlineError("连接中断，正在尝试从发送记录恢复状态。");
+        return;
+      }
+
+      completeActiveSend();
       setStatus("failed");
       setResult({
         ok: false,
@@ -232,8 +378,97 @@ export function BriefingConsole({
         status: "failed",
         failedStep: "send",
         errorCode: "UNKNOWN_ERROR",
-        message: "请求失败，未能连接到独立后端服务",
+        message: "请求连接中断，且没有找到可恢复的发送任务。",
       });
+    }
+  }
+
+  function beginActiveSend(runId: string, startedAt = Date.now()) {
+    setActiveSendRunId(runId);
+    setActiveSendStartedAt(startedAt);
+    setStatus("searching");
+    setResult({
+      ok: true,
+      runId,
+      status: "pending",
+    });
+
+    if (runId !== "starting") {
+      window.localStorage.setItem(ACTIVE_SEND_RUN_ID_KEY, runId);
+      window.localStorage.setItem(ACTIVE_SEND_STARTED_AT_KEY, String(startedAt));
+    }
+  }
+
+  function completeActiveSend() {
+    setActiveSendRunId("");
+    setActiveSendStartedAt(0);
+    window.localStorage.removeItem(ACTIVE_SEND_RUN_ID_KEY);
+    window.localStorage.removeItem(ACTIVE_SEND_STARTED_AT_KEY);
+  }
+
+  function clearActiveSend() {
+    completeActiveSend();
+  }
+
+  async function recoverPendingSend(token: string) {
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/send-records?limit=8"), {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+      });
+      const payload = (await response.json()) as RecordsResponse;
+
+      if (!payload.ok) {
+        return false;
+      }
+
+      const pendingRecord = payload.records.find((record) => record.status === "pending");
+      if (!pendingRecord) {
+        return false;
+      }
+
+      const requestedAt = new Date(pendingRecord.requestedAt).getTime();
+      beginActiveSend(pendingRecord.runId, Number.isFinite(requestedAt) ? requestedAt : Date.now());
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function applySendRecord(record: SendRecordDetail) {
+    if (record.status === "sent") {
+      completeActiveSend();
+      if (record.brief) {
+        setBrief(record.brief);
+      }
+      setStatus("sent");
+      setResult({
+        ok: true,
+        runId: record.runId,
+        emailId: record.emailId ?? "sent",
+        status: "sent",
+        brief: record.brief ?? brief,
+      });
+      setInlineError("");
+      await loadSendQuota(authToken);
+      return;
+    }
+
+    if (record.status === "failed") {
+      completeActiveSend();
+      setStatus("failed");
+      setResult({
+        ok: false,
+        runId: record.runId,
+        status: "failed",
+        failedStep: isBriefFailedStep(record.failedStep) ? record.failedStep : "send",
+        errorCode: isSendBriefErrorCode(record.errorCode) ? record.errorCode : "UNKNOWN_ERROR",
+        message: record.errorMessage ?? "发送任务失败，请查看发送记录。",
+      });
+      setInlineError("");
+      return;
     }
   }
 
@@ -438,6 +673,7 @@ export function BriefingConsole({
 
   function logout() {
     window.localStorage.removeItem("newsyy.authToken");
+    completeActiveSend();
     setAuthToken("");
     setUser(null);
     setPreferences(DEFAULT_PREFERENCES);
@@ -723,10 +959,10 @@ export function BriefingConsole({
                   ))}
                 </ol>
 
-                <div className="result-summary" aria-live="polite" data-status={result?.ok ? "success" : result ? "error" : "idle"}>
-                  <span>{result ? (result.ok ? "发送成功" : "发送失败") : "等待发送"}</span>
-                  <strong>{result ? (result.ok ? result.emailId : result.errorCode) : latestStatusLabel}</strong>
-                  <p>{result ? (result.ok ? `Run ID：${result.runId}` : result.message) : ""}</p>
+                <div className="result-summary" aria-live="polite" data-status={getResultDataStatus(result)}>
+                  <span>{formatResultStatus(result)}</span>
+                  <strong>{formatResultValue(result, latestStatusLabel)}</strong>
+                  <p>{formatResultMessage(result)}</p>
                 </div>
               </div>
             </section>
@@ -811,7 +1047,7 @@ function OptionalItemNote({ label, value }: { label: string; value?: string }) {
   );
 }
 
-function resolveStepState(index: number, status: SendBriefStatus): StepState {
+function resolveStepState(index: number, status: SendBriefStatus, failedStep: BriefFailedStep | null): StepState {
   const activeIndexByStatus: Record<Exclude<SendBriefStatus, "idle" | "sent" | "failed">, number> = {
     searching: 0,
     generating: 1,
@@ -828,7 +1064,13 @@ function resolveStepState(index: number, status: SendBriefStatus): StepState {
   }
 
   if (status === "failed") {
-    return index === 3 ? "failed" : "done";
+    const failedIndex = failedStep ? activeIndexByStatus[mapFailedStepToStatus(failedStep)] : 3;
+
+    if (index < failedIndex) {
+      return "done";
+    }
+
+    return index === failedIndex ? "failed" : "pending";
   }
 
   const activeIndex = activeIndexByStatus[status];
@@ -842,6 +1084,93 @@ function resolveStepState(index: number, status: SendBriefStatus): StepState {
   }
 
   return "pending";
+}
+
+function mapFailedStepToStatus(failedStep: BriefFailedStep): Exclude<SendBriefStatus, "idle" | "sent" | "failed"> {
+  if (failedStep === "search" || failedStep === "validate") {
+    return "searching";
+  }
+
+  if (failedStep === "generate") {
+    return "generating";
+  }
+
+  if (failedStep === "render") {
+    return "rendering";
+  }
+
+  return "sending";
+}
+
+function getResultDataStatus(result: SendBriefResponse | null) {
+  if (!result) {
+    return "idle";
+  }
+
+  if (!result.ok) {
+    return "error";
+  }
+
+  return result.status === "sent" ? "success" : "pending";
+}
+
+function formatResultStatus(result: SendBriefResponse | null) {
+  if (!result) {
+    return "等待发送";
+  }
+
+  if (!result.ok) {
+    return "发送失败";
+  }
+
+  return result.status === "sent" ? "发送成功" : "发送中";
+}
+
+function formatResultValue(result: SendBriefResponse | null, fallback: string) {
+  if (!result) {
+    return fallback;
+  }
+
+  if (!result.ok) {
+    return result.errorCode;
+  }
+
+  return result.status === "sent" ? result.emailId : result.runId;
+}
+
+function formatResultMessage(result: SendBriefResponse | null) {
+  if (!result) {
+    return "";
+  }
+
+  if (!result.ok) {
+    return result.message;
+  }
+
+  return result.status === "sent" ? `Run ID：${result.runId}` : "晨报正在生成并发送，请稍候。";
+}
+
+function isBriefFailedStep(value: string | null): value is BriefFailedStep {
+  return value === "validate" || value === "search" || value === "generate" || value === "render" || value === "send";
+}
+
+function isSendBriefErrorCode(value: string | null): value is SendBriefErrorCode {
+  return (
+    value === "INVALID_RECIPIENT_EMAIL" ||
+    value === "MISSING_RESEND_API_KEY" ||
+    value === "MISSING_ZHIPU_API_KEY" ||
+    value === "MISSING_ARTICLE_SOURCE_HUB_BASE_URL" ||
+    value === "MISSING_DEEPSEEK_API_KEY" ||
+    value === "MISSING_EMAIL_FROM" ||
+    value === "DAILY_SEND_LIMIT_REACHED" ||
+    value === "ZHIPU_SEARCH_FAILED" ||
+    value === "DEEPSEEK_REQUEST_FAILED" ||
+    value === "DEEPSEEK_INVALID_JSON" ||
+    value === "BRIEF_SCHEMA_INVALID" ||
+    value === "EMAIL_RENDER_FAILED" ||
+    value === "RESEND_SEND_FAILED" ||
+    value === "UNKNOWN_ERROR"
+  );
 }
 
 function isPending(status: SendBriefStatus) {

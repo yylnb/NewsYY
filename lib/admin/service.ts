@@ -9,7 +9,7 @@ import {
   markSendSucceeded,
   markSendingStarted,
 } from "../brief/send-records.ts";
-import type { DailyBrief, SendBriefResponse, SendRecordSummary } from "../brief/types.ts";
+import type { DailyBrief, SendBriefCompletionResponse, SendRecordSummary } from "../brief/types.ts";
 import { createRunId } from "../brief/send-daily-brief.ts";
 import {
   getHealthChecks,
@@ -190,7 +190,7 @@ export async function listAdminFeedback(options?: {
   return feedbackItems.map(toAdminFeedbackItem);
 }
 
-export async function resendBriefFromRecord(originalRunId: string): Promise<SendBriefResponse> {
+export async function resendBriefFromRecord(originalRunId: string): Promise<SendBriefCompletionResponse> {
   ensureDatabaseConfigured();
   const prisma = getPrismaClient();
   const record = await prisma.sendRecord.findUnique({
@@ -244,7 +244,7 @@ export async function resendBriefFromRecord(originalRunId: string): Promise<Send
       idempotencyKey: `admin-resend:${originalRunId}:${rerunId}`,
     });
 
-    const result: SendBriefResponse = {
+    const result: SendBriefCompletionResponse = {
       ok: true,
       runId: rerunId,
       emailId: emailResult.emailId,
@@ -255,7 +255,7 @@ export async function resendBriefFromRecord(originalRunId: string): Promise<Send
     await markSendSucceeded(result);
     return result;
   } catch (error) {
-    const result: SendBriefResponse = {
+    const result: SendBriefCompletionResponse = {
       ok: false,
       runId: rerunId,
       status: "failed",

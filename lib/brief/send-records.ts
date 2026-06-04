@@ -22,7 +22,7 @@ export type DailySendQuota = {
 
 export async function createSendRecord(runId: string, recipientEmail: string, userId?: string) {
   if (!hasDatabaseConnectionString()) {
-    return;
+    return false;
   }
 
   try {
@@ -37,11 +37,13 @@ export async function createSendRecord(runId: string, recipientEmail: string, us
         sendStatus: "pending",
       },
     });
+    return true;
   } catch (error) {
     console.error("[send-record] failed to create", {
       runId,
       error: error instanceof Error ? error.message : "Unknown database error",
     });
+    return false;
   }
 }
 
@@ -176,6 +178,33 @@ export async function findSuccessfulUserSendOnBeijingDateSinceMinute(
       status: "sent",
       requestedAt: {
         gte: since,
+        lt: end,
+      },
+    },
+    orderBy: {
+      requestedAt: "desc",
+    },
+  });
+
+  return record ? toSendRecordSummary(record) : null;
+}
+
+export async function findPendingUserSendOnBeijingDate(
+  userId: string,
+  date: string,
+): Promise<SendRecordSummary | null> {
+  if (!hasDatabaseConnectionString()) {
+    return null;
+  }
+
+  const prisma = getPrismaClient();
+  const { start, end } = getBeijingDateUtcRange(date);
+  const record = await prisma.sendRecord.findFirst({
+    where: {
+      userId,
+      status: "pending",
+      requestedAt: {
+        gte: start,
         lt: end,
       },
     },
