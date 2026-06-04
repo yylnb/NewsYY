@@ -76,6 +76,31 @@ Windows PowerShell 如果拦截 `npm.ps1`，使用 `npm.cmd run <script>`。
 
 生产环境不要把 `npm run send:scheduled` 当成长驻服务。它是一次性扫描脚本：执行一次，检查 active 用户、到点用户和同日去重，完成后进程退出。每天自动运行要交给 Linux cron。
 
+当前云端部署已在 Ubuntu + 腾讯云 CVM 上跑通。推荐生产拓扑：
+
+```text
+公网浏览器
+  -> Nginx 80/443
+     -> /              proxy 到 127.0.0.1:3000，Next.js 前端
+     -> /api-backend/  proxy 到 127.0.0.1:3001，独立主后端
+
+服务器本机
+  -> 127.0.0.1:3200，Article Source Hub
+  -> PostgreSQL，newsyy_v2 数据库，public 与 article_source_hub schema
+```
+
+外部浏览器访问后端接口时会看到 `/api-backend/api/...`，这是 Nginx 暴露主后端的公网路径前缀。服务器内部排查时仍直接访问 `http://127.0.0.1:3001/api/...`。Article Source Hub 不建议公网暴露，内部健康检查地址是 `http://127.0.0.1:3200/health`。
+
+Ubuntu 基础安装示例：
+
+```bash
+sudo apt update && sudo apt install -y git nginx postgresql postgresql-contrib build-essential curl
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
+sudo npm install -g pm2
+```
+
+`npm 10.x` 可用于当前部署，不必强行升级到 npm 11。全局安装 PM2 使用 `sudo npm install -g pm2`，项目目录内的 `npm ci` 不要使用 `sudo`。
+
 推荐常驻服务：
 
 ```bash
@@ -92,6 +117,22 @@ npm run start
 
 实际生产可用 PM2 或 systemd 托管这些常驻服务，再用 Nginx 只暴露前端和主后端。Article Source Hub、wechat-article-exporter 和 PostgreSQL 默认只监听本机或内网。
 
+PM2 启动示例：
+
+```bash
+cd /www/NewsYY && pm2 start "npm run start" --name newsyy-frontend && pm2 start "npm run start:backend" --name newsyy-backend
+cd /www/NewsYY/article-source-hub && pm2 start "npm run start" --name article-source-hub
+pm2 save
+```
+
+如果重复启动后出现两个前端或两个后端，最干净的处理方式是短暂停机后重建唯一一组进程：
+
+```bash
+pm2 delete newsyy-frontend newsyy-backend article-source-hub
+cd /www/NewsYY && pm2 start "npm run start" --name newsyy-frontend && pm2 start "npm run start:backend" --name newsyy-backend && cd /www/NewsYY/article-source-hub && pm2 start "npm run start" --name article-source-hub
+pm2 save
+```
+
 推荐 cron：
 
 ```cron
@@ -103,6 +144,19 @@ npm run start
 ```
 
 如果服务器时区已经设置为 `Asia/Shanghai`，采集任务可写成 `0 5 * * *`。发送扫描仍建议保留 `*/5 * * * *`，因为脚本内部会跳过未到点用户和今天已发送用户。
+
+生产 cron 建议先创建日志目录，并给 5 分钟扫描加锁，避免某次发送超过 5 分钟后并发重入：
+
+```bash
+mkdir -p /www/NewsYY/logs
+```
+
+```cron
+0 5 * * * cd /www/NewsYY && /usr/bin/npm run collect:sources >> /www/NewsYY/logs/article-collect.log 2>&1
+*/5 * * * * flock -n /tmp/newsyy-send-scheduled.lock bash -lc 'cd /www/NewsYY && /usr/bin/npm run send:scheduled >> /www/NewsYY/logs/scheduled-brief.log 2>&1'
+```
+
+添加后用 `crontab -l` 检查，用 `sudo systemctl status cron --no-pager` 确认 cron 正在运行。
 
 ## 环境变量
 
@@ -141,6 +195,9 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:3001
 - `USE_MOCK_SERVICES=true` 可跳过真实供应商调用，适合本地 UI 和 API 联调。
 - `SEARCH_PROVIDER=hybrid` 会优先查询 Article Source Hub，入库文章不足时再回退智谱搜索；也可设为 `article-source-hub`、`zhipu` 或 `searxng`。
 - `ARTICLE_SOURCE_HUB_BASE_URL` 指向本机 Article Source Hub 服务，默认开发地址建议为 `http://127.0.0.1:3200`。
+- `ARTICLE_SOURCE_HUB_API_KEY` 必须和 `article-source-hub/.env` 里的 `ARTICLE_HUB_API_KEY` 完全一致。
+- `.env` 每行不要在变量名和 `=` 之间加空格，例如应写 `ARTICLE_SOURCE_HUB_API_KEY=xxx`，不要写 `ARTICLE_SOURCE_HUB_API_KEY = xxx`。
+- 生产环境通过 Nginx 暴露后端时，`NEXT_PUBLIC_API_BASE_URL` 应写成外部可访问地址，例如 `https://example.com/api-backend`；服务器内部脚本仍使用 `ARTICLE_SOURCE_HUB_BASE_URL=http://127.0.0.1:3200`。
 - `DATABASE_URL` 要先确认指向安全的本地或开发库，再运行迁移。
 
 ## 常用命令
@@ -163,6 +220,7 @@ npm run send:with-collect
 - 当前主项目用户偏好依赖 `selectedKeywordsJson` / `customKeywordsJson` 和 `scheduledSendTime` 字段；拉取新代码后需要在确认目标库后执行 `npm run db:migrate`。
 - 定时脚本依赖数据库记录去重；缺少 `DATABASE_URL` 时不应自动发送。
 - `npm run collect:sources` 只调用 Article Source Hub 的 `/api/collect/run` 完成入库、评分和打标，适合作为每天北京时间 05:00 的生产采集任务。
+- 首次部署后应先把 `config/source-config.json` 同步到 Article Source Hub，否则采集返回可能是 `runs: []`。可在后台“素材来源池”保存一次，或直接调用 `POST http://127.0.0.1:3200/api/source-config`。
 - `npm run send:with-collect` 会先采集再执行定时日报发送，保留为手动端到端联调入口，不建议作为生产 cron 主入口。
 - 来源运营配置在 `config/source-config.json`，也可以在 `/admin` 的“素材来源池”板块维护；公众号和 RSS/RSSHub 网站会同步为 Article Source Hub 的优先入库来源。
 
@@ -303,6 +361,8 @@ cron / 手动执行 npm run send:scheduled
 - [第 9 轮开发记录](docs/history/CHAT-9.md)
 - [第 10 轮开发记录](docs/history/CHAT-10.md)
 - [第 11 轮开发记录](docs/history/CHAT-11.md)
+- [第 12 轮开发记录](docs/history/CHAT-12.md)
+- [第 13 轮部署记录](docs/history/CHAT-13.md)
 
 ## 当前注意事项
 
@@ -311,3 +371,4 @@ cron / 手动执行 npm run send:scheduled
 - 后端是独立服务，前端依赖 `NEXT_PUBLIC_API_BASE_URL` 指向它。
 - 管理后台需要 `.env` 里的 `ADMIN_API_TOKEN`。
 - Article Source Hub 使用独立 Prisma schema：`article_source_hub`，不要直接用它的 Prisma schema 推送主项目 `public` schema。
+- 云端生产环境的 `/api-backend` 是 Nginx 路由前缀，不是后端代码里的真实 API 前缀。

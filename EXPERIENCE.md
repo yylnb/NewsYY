@@ -1103,3 +1103,250 @@ npm.cmd exec --yes --package=playwright -- node -e "const { chromium } = require
 ### 经验
 
 临时 CLI 包和 Node 可导入依赖是两回事。需要浏览器级拦截验证时，最好使用项目已有的 Playwright 依赖或专门的测试脚本；如果当前任务只是 UI 展示改造，且不适合引入依赖，应明确降级到编译、HTTP 和静态断言验证，并在最终说明里写清楚浏览器拦截验证未执行。
+
+## 案例 34：NodeSource 安装命令不能把 `apt install` 接在 `bash -` 后面
+
+### 尝试
+
+在 Ubuntu 服务器上安装 Node.js 22 时，尝试执行：
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | bash - apt install -y nodejs
+```
+
+### 碰壁
+
+终端报错：
+
+```text
+/usr/bin/apt: /usr/bin/apt: cannot execute binary file
+```
+
+这个命令把 `apt install -y nodejs` 当成了传给 `bash -` 的参数，而不是在 NodeSource 初始化完成后执行的第二条命令。
+
+### 纠正
+
+改成明确的两段式一行命令：
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
+```
+
+### 成功
+
+Node.js 22 和 npm 安装成功，后续可以继续安装 PM2、构建项目并启动生产服务。
+
+### 经验
+
+管道命令后面接安装步骤时，要用 `&&` 明确表达“初始化脚本成功后再安装”。不要把后续命令写进 `bash -` 的参数位。
+
+## 案例 35：npm 全局升级权限错误不等于必须修 npm
+
+### 尝试
+
+服务器上当前 npm 是 `10.9.7`，于是尝试升级：
+
+```bash
+npm install -g npm@11.12.1
+```
+
+### 碰壁
+
+普通用户没有权限改 `/usr/lib/node_modules/npm`，报 `EACCES`：
+
+```text
+permission denied, rename '/usr/lib/node_modules/npm'
+```
+
+### 纠正
+
+没有继续强行升级 npm。确认 npm 10.x 足够部署当前项目后，只对真正需要全局安装的 PM2 使用 sudo：
+
+```bash
+sudo npm install -g pm2
+```
+
+项目依赖安装仍使用普通用户在项目目录内执行：
+
+```bash
+npm ci
+```
+
+### 成功
+
+部署继续推进，避免了不必要的 npm 自身升级风险。
+
+### 经验
+
+全局 npm 包目录通常归 root 管理，普通用户升级全局 npm 会触发权限问题。部署时应先判断版本是否真的不满足项目要求；能用 Node 自带 npm 完成部署时，不要把升级 npm 变成新的风险点。
+
+## 案例 36：`.env` 里的空格会让 API key 匹配检查产生假象
+
+### 尝试
+
+Article Source Hub 同步来源配置时返回：
+
+```json
+{"ok":false,"error":"UNAUTHORIZED"}
+```
+
+检查主项目和子项目 key 时，看到二者的 `xxx` 部分完全一致，于是认为鉴权不该失败。
+
+### 碰壁
+
+`.env` 中实际写法是：
+
+```env
+ARTICLE_SOURCE_HUB_API_KEY = xxx
+ARTICLE_HUB_API_KEY = xxx
+```
+
+用 `grep '^ARTICLE_SOURCE_HUB_API_KEY='` 检查时匹配不到带空格的行，两个 shell 变量都可能变成空字符串，从而出现“match”的假象。与此同时，Article Hub 进程读取到的鉴权 key 和 curl header 里的 key 并不一致，继续返回 `UNAUTHORIZED`。
+
+### 纠正
+
+把变量统一改成无空格格式：
+
+```env
+ARTICLE_SOURCE_HUB_API_KEY=xxx
+ARTICLE_HUB_API_KEY=xxx
+```
+
+并重启 Article Hub：
+
+```bash
+pm2 restart article-source-hub --update-env
+```
+
+随后用同一行命令提取 key 并同步配置：
+
+```bash
+cd /www/NewsYY && KEY="$(grep -m1 '^ARTICLE_SOURCE_HUB_API_KEY=' .env | cut -d= -f2- | tr -d '\r')" && curl -s -X POST -H "Content-Type: application/json" -H "X-Article-Hub-Key: $KEY" --data-binary @config/source-config.json http://127.0.0.1:3200/api/source-config
+```
+
+### 成功
+
+来源配置同步成功：
+
+```json
+{"ok":true,"wechatSourcesUpserted":42,"websiteSourcesUpserted":4}
+```
+
+### 经验
+
+生产 `.env` 统一使用 `KEY=value`，不要写 `KEY = value`。排查密钥一致性时，不能只看肉眼上的值相同，还要确认脚本提取、Node `--env-file` 读取和运行中 PM2 进程加载的是同一个值。
+
+## 案例 37：采集返回 `runs: []` 不是接口失败，而是来源表为空
+
+### 尝试
+
+部署后手动执行：
+
+```bash
+npm run collect:sources
+```
+
+返回：
+
+```json
+{
+  "ok": true,
+  "runs": [],
+  "assessment": {
+    "checkedCount": 0,
+    "assessedCount": 0
+  }
+}
+```
+
+### 碰壁
+
+这看起来像采集失败，但接口本身返回 `ok: true`。真正原因是 Article Source Hub 从自己的 `article_source_hub.Source` 表读取 enabled source，而首次部署时这张表还没有同步 `config/source-config.json`。
+
+### 纠正
+
+先把主项目来源配置同步到 Article Hub：
+
+```bash
+cd /www/NewsYY && KEY="$(grep -m1 '^ARTICLE_SOURCE_HUB_API_KEY=' .env | cut -d= -f2- | tr -d '\r')" && curl -s -X POST -H "Content-Type: application/json" -H "X-Article-Hub-Key: $KEY" --data-binary @config/source-config.json http://127.0.0.1:3200/api/source-config
+```
+
+再执行采集。
+
+### 成功
+
+Article Hub 返回 `wechatSourcesUpserted` 和 `websiteSourcesUpserted`，说明来源已经进入数据库，后续采集不再是空 source run。
+
+### 经验
+
+`collect:sources` 是调用 Article Hub 运行采集，不负责自动把本地 JSON 配置灌入 Article Hub 数据库。首次部署、重建数据库或清空 Article Hub schema 后，都要先同步来源配置。
+
+## 案例 38：公网 `/api-backend` 是 Nginx 路由前缀，不是后端接口改名
+
+### 尝试
+
+部署后公网后台接口显示为：
+
+```text
+http://81.71.xx.xx/api-backend/api/admin/overview
+```
+
+而本地测试时一直使用：
+
+```text
+http://127.0.0.1:3001/api/...
+```
+
+### 碰壁
+
+容易误以为后端 API 路径从 `/api` 改成了 `/api-backend/api`，或者担心 `.env` 中不应该配置 `/api-backend`。
+
+### 纠正
+
+明确生产拓扑：
+
+```text
+公网浏览器 -> Nginx /api-backend/ -> 127.0.0.1:3001 /api/...
+```
+
+因此：
+
+- 浏览器和前端构建变量使用 `https://域名或公网 IP/api-backend`。
+- 服务器内部排查主后端使用 `http://127.0.0.1:3001/api/...`。
+- 后端代码里的接口仍然是 `/api/...`，没有变成 `/api-backend/api/...`。
+
+### 成功
+
+公网注册登录成功，说明 Nginx `/api-backend` 转发和主后端链路正常。
+
+### 经验
+
+前端公网 base URL 和后端服务监听路径是两层概念。Nginx path prefix 只负责外部路由转发，不应反向污染后端代码和内部排查命令。
+
+## 案例 39：PM2 重复进程要优先重建唯一进程组
+
+### 尝试
+
+部署过程中多次启动服务后，`pm2 status` 中出现两个 `newsyy-frontend` 和两个 `newsyy-backend`。
+
+### 风险
+
+同名重复进程会造成端口占用、反复重启、日志混杂和排查困难。只按 id 删除其中一个虽然可行，但需要判断哪个进程是真正监听端口的进程，容易删错。
+
+### 纠正
+
+采用短暂停机但边界清晰的方式：删除所有相关同名 PM2 进程，然后按标准顺序重建唯一一组：
+
+```bash
+pm2 delete newsyy-frontend newsyy-backend article-source-hub
+cd /www/NewsYY && pm2 start "npm run start" --name newsyy-frontend && pm2 start "npm run start:backend" --name newsyy-backend && cd /www/NewsYY/article-source-hub && pm2 start "npm run start" --name article-source-hub
+pm2 save
+```
+
+### 成功
+
+PM2 服务组恢复为前端、主后端和 Article Hub 各一个进程，状态更容易检查，开机自启配置也更干净。
+
+### 经验
+
+生产排障不一定要追求零秒中断。对于刚部署阶段的重复 PM2 进程，短暂停机重建唯一进程组比在混乱状态下逐个删 id 更可靠。
