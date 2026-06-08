@@ -23,8 +23,9 @@ import {
   markSendSucceeded,
 } from "./send-records.ts";
 import { getBriefEmailFrom, isMockModeEnabled } from "../config/env.ts";
+import { assertModelReady, getModelRuntimeConfig, type ModelRuntimeConfig } from "../config/model-config.ts";
 import { renderBriefEmailHtml } from "../email/render-brief-email-html.ts";
-import { generateWithDeepSeek, type DeepSeekMessage } from "../vendors/deepseek.ts";
+import { generateJsonWithModel, type ChatMessage } from "../vendors/model-chat.ts";
 import { sendWithResend } from "../vendors/resend.ts";
 import { fetchArticleCandidatesFromHub, searchWithArticleSourceHubRequest } from "../vendors/article-source-hub.ts";
 import { searchWithZhipuRequest } from "../vendors/zhipu-search.ts";
@@ -54,8 +55,7 @@ const DEFAULT_PREFERENCES: UserBriefPreferences = {
   preferredSources: "",
 };
 
-const DEFAULT_DEEPSEEK_GENERATION_MODEL = "deepseek-v4-pro";
-const DEEPSEEK_SUMMARY_MAX_TOKENS = 1200;
+const SUMMARY_MAX_TOKENS = 1200;
 const BRIEF_TITLE_PREFIX = "NewsYY每日晨报 | ";
 const BRIEF_TITLE_SUFFIX_MIN_LENGTH = 8;
 
@@ -111,7 +111,7 @@ export async function sendDailyBrief(
       runId,
       "generate",
       "DEEPSEEK_REQUEST_FAILED",
-      "DeepSeek 生成失败",
+      "模型生成失败",
       () => generateDailyBrief(runId, date, searchedSources.sections, options.preferences),
     );
     await markGenerationSucceeded(runId, brief);
@@ -352,10 +352,13 @@ async function generateDailyBrief(
   preferencesInput?: UserBriefPreferences,
 ): Promise<DailyBrief> {
   const preferences = resolvePreferences(preferencesInput);
+  const modelConfig = await getModelRuntimeConfig();
+  assertModelReady(modelConfig, modelConfig.sectionGeneration.model);
+  assertModelReady(modelConfig, modelConfig.summaryGeneration.model);
   const sections = await Promise.all(
-    searchResults.map((sectionResults) => generateDailyBriefSection(runId, date, sectionResults, preferences)),
+    searchResults.map((sectionResults) => generateDailyBriefSection(runId, date, sectionResults, preferences, modelConfig)),
   );
-  const summary = await generateDailyBriefSummary(runId, date, sections, preferences);
+  const summary = await generateDailyBriefSummary(runId, date, sections, preferences, modelConfig);
 
   return {
     date,
@@ -371,9 +374,10 @@ async function generateDailyBriefSection(
   date: string,
   sectionResults: SectionSearchResults,
   preferences: UserBriefPreferences,
+  modelConfig: ModelRuntimeConfig,
 ): Promise<DailyBriefSection> {
-  const rawText = await generateWithDeepSeek(buildSectionGenerationMessages(date, sectionResults, preferences), {
-    model: getDeepSeekSectionModel(),
+  const rawText = await generateJsonWithModel(buildSectionGenerationMessages(date, sectionResults, preferences), {
+    model: modelConfig.sectionGeneration.model,
     maxTokens: getSectionMaxTokens(preferences.contentStyle),
   });
   const parsed = parseBriefJson(runId, rawText);
@@ -385,11 +389,12 @@ async function generateDailyBriefSummary(
   date: string,
   sections: DailyBriefSection[],
   preferences: UserBriefPreferences,
+  modelConfig: ModelRuntimeConfig,
 ): Promise<Pick<DailyBrief, "title" | "openingSummary" | "finalTakeaway">> {
   try {
-    const rawText = await generateWithDeepSeek(buildSummaryGenerationMessages(date, sections, preferences), {
-      model: getDeepSeekSummaryModel(),
-      maxTokens: DEEPSEEK_SUMMARY_MAX_TOKENS,
+    const rawText = await generateJsonWithModel(buildSummaryGenerationMessages(date, sections, preferences), {
+      model: modelConfig.summaryGeneration.model,
+      maxTokens: SUMMARY_MAX_TOKENS,
     });
     const parsed = parseBriefJson(runId, rawText);
     return validateDailyBriefSummary(runId, parsed, sections);
@@ -406,7 +411,7 @@ function buildSectionGenerationMessages(
   date: string,
   sectionResults: SectionSearchResults,
   preferences: UserBriefPreferences,
-): DeepSeekMessage[] {
+): ChatMessage[] {
   const sectionKeywords = getKeywordsForTopic(preferences, sectionResults.key).join("，");
 
   return [
@@ -462,7 +467,7 @@ function buildSummaryGenerationMessages(
   date: string,
   sections: DailyBriefSection[],
   preferences: UserBriefPreferences,
-): DeepSeekMessage[] {
+): ChatMessage[] {
   return [
     {
       role: "system",
@@ -509,9 +514,6 @@ function ensureConfigured(runId: string) {
     throw createFailure(runId, "search", "MISSING_ARTICLE_SOURCE_HUB_BASE_URL", "缺少 ARTICLE_SOURCE_HUB_BASE_URL 或 ZHIPU_API_KEY");
   }
 
-  if (!process.env.DEEPSEEK_API_KEY?.trim()) {
-    throw createFailure(runId, "generate", "MISSING_DEEPSEEK_API_KEY", "缺少 DEEPSEEK_API_KEY");
-  }
 }
 
 function createMockSuccess(
@@ -640,10 +642,6 @@ function describeContentStyle(contentStyle: UserBriefPreferences["contentStyle"]
   return "摘要型：每个主题保留 2 条素材，单条内容短，适合快速扫读。";
 }
 
-function getDeepSeekSectionModel() {
-  return process.env.DEEPSEEK_SECTION_MODEL?.trim() || DEFAULT_DEEPSEEK_GENERATION_MODEL;
-}
-
 function getSectionMaxTokens(contentStyle: UserBriefPreferences["contentStyle"]) {
   if (contentStyle === "deep") {
     return 8000;
@@ -668,10 +666,6 @@ function describeItemLengthRequirement(contentStyle: UserBriefPreferences["conte
   return "- 摘要型：summary 写 1 到 2 句，约 45 到 80 个中文字符；whyItMatters 写 1 句，约 30 到 55 个中文字符。";
 }
 
-function getDeepSeekSummaryModel() {
-  return process.env.DEEPSEEK_SUMMARY_MODEL?.trim() || DEFAULT_DEEPSEEK_GENERATION_MODEL;
-}
-
 function parseBriefJson(runId: string, rawText: string): unknown {
   const candidates = getJsonParseCandidates(rawText);
 
@@ -684,7 +678,7 @@ function parseBriefJson(runId: string, rawText: string): unknown {
   }
 
   const preview = rawText.trim().replace(/\s+/g, " ").slice(0, 160);
-  throw createFailure(runId, "generate", "DEEPSEEK_INVALID_JSON", `DeepSeek 返回内容不是合法 JSON${preview ? `：${preview}` : ""}`);
+  throw createFailure(runId, "generate", "DEEPSEEK_INVALID_JSON", `模型返回内容不是合法 JSON${preview ? `：${preview}` : ""}`);
 }
 
 function getJsonParseCandidates(rawText: string) {

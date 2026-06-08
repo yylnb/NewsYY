@@ -4,12 +4,14 @@ import {
   AdminError,
   authenticateAdminRequest,
   getAdminOverview,
+  getAdminModelConfiguration,
   listAdminRatedArticles,
   listAdminFeedback,
   getAdminSendRecord,
   getAdminSourceConfiguration,
   listAdminSendRecords,
   resendBriefFromRecord,
+  updateAdminModelConfiguration,
   updateAdminSourceConfiguration,
 } from "../lib/admin/service.ts";
 import {
@@ -294,6 +296,23 @@ export function createBackendServer() {
         if (request.method === "POST" && requestUrl.pathname === "/api/admin/source-config") {
           const body = await readJsonBody(request);
           const result = await updateAdminSourceConfiguration(body);
+          return sendJson(response, 200, {
+            ok: true,
+            ...result,
+          });
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/admin/model-config") {
+          const config = await getAdminModelConfiguration();
+          return sendJson(response, 200, {
+            ok: true,
+            config,
+          });
+        }
+
+        if (request.method === "POST" && requestUrl.pathname === "/api/admin/model-config") {
+          const body = await readJsonBody(request);
+          const result = await updateAdminModelConfiguration(body);
           return sendJson(response, 200, {
             ok: true,
             ...result,

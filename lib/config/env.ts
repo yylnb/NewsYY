@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
 const REQUIRED_ENV_KEYS = [
   "RESEND_API_KEY",
   "ZHIPU_API_KEY",
@@ -22,6 +25,8 @@ export function getHealthChecks() {
     resend: envStatus.RESEND_API_KEY ? "configured" : "missing",
     zhipu: envStatus.ZHIPU_API_KEY ? "configured" : "missing",
     deepseek: envStatus.DEEPSEEK_API_KEY ? "configured" : "missing",
+    mimo: getMimoHealthStatus(),
+    modelConfig: existsSync(path.join(process.cwd(), "config", "model-config.json")) ? "configured" : "fallback",
     briefEmailFrom: getBriefEmailFrom() ? "configured" : "missing",
     verifyEmailFrom: getVerifyEmailFrom() ? "configured" : "missing",
     database: envStatus.DATABASE_URL ? "configured" : "missing",
@@ -32,6 +37,21 @@ export function getHealthChecks() {
     searxng: getSearxngBaseUrl() ? "configured" : "missing",
     articleSourceHub: getArticleSourceHubBaseUrl() ? "configured" : "missing",
   };
+}
+
+function getMimoHealthStatus() {
+  const apiKey = process.env.MIMO_API_KEY?.trim();
+  const url = process.env.MIMO_CHAT_COMPLETIONS_URL?.trim();
+
+  if (apiKey && url) {
+    return "configured";
+  }
+
+  if (apiKey || url) {
+    return "partial";
+  }
+
+  return "missing";
 }
 
 export function isMockModeEnabled() {

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import type {
   AdminFeedbackItem,
   AdminFeedbackResponse,
+  AdminModelConfigResponse,
+  AdminModelConfigUpdateResponse,
   AdminOverview,
   AdminOverviewResponse,
   AdminRatedArticle,
@@ -36,6 +38,37 @@ type WebsiteSourceDraftRow = {
 };
 
 type RatedArticleSortBy = "assessedAt" | "publishedAt";
+type AdminChatModelId = "deepseek-v4-flash" | "deepseek-v4-pro" | "mimo-v2.5" | "mimo-v2.5-pro";
+type ArticleAssessmentMode = "single" | "double";
+
+type ModelConfigDraft = {
+  deepseekEnabled: boolean;
+  mimoEnabled: boolean;
+  articleMode: ArticleAssessmentMode;
+  articleModelA: AdminChatModelId;
+  articleModelB: AdminChatModelId;
+  sectionModel: AdminChatModelId;
+  summaryModel: AdminChatModelId;
+  updatedAt: string | null;
+};
+
+const MODEL_OPTIONS: Array<{ value: AdminChatModelId; label: string; provider: "deepseek" | "mimo" }> = [
+  { value: "deepseek-v4-flash", label: "DeepSeek V4 Flash", provider: "deepseek" },
+  { value: "deepseek-v4-pro", label: "DeepSeek V4 Pro", provider: "deepseek" },
+  { value: "mimo-v2.5", label: "MiMo v2.5", provider: "mimo" },
+  { value: "mimo-v2.5-pro", label: "MiMo v2.5 Pro", provider: "mimo" },
+];
+
+const DEFAULT_MODEL_DRAFT: ModelConfigDraft = {
+  deepseekEnabled: true,
+  mimoEnabled: false,
+  articleMode: "single",
+  articleModelA: "deepseek-v4-flash",
+  articleModelB: "mimo-v2.5",
+  sectionModel: "deepseek-v4-pro",
+  summaryModel: "deepseek-v4-pro",
+  updatedAt: null,
+};
 
 export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [adminToken, setAdminToken] = useState("");
@@ -55,6 +88,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [websiteSourceRows, setWebsiteSourceRows] = useState<WebsiteSourceDraftRow[]>([]);
   const [sourceConfigStatus, setSourceConfigStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [sourceConfigMessage, setSourceConfigMessage] = useState("来源配置会保存到本地 JSON，并同步到 Article Source Hub。");
+  const [modelConfigDraft, setModelConfigDraft] = useState<ModelConfigDraft>(DEFAULT_MODEL_DRAFT);
+  const [modelConfigStatus, setModelConfigStatus] = useState<"idle" | "loading" | "failed">("idle");
+  const [modelConfigMessage, setModelConfigMessage] = useState("模型配置会保存到本地 JSON，并尽量同步到 Article Source Hub。");
   const [ratedArticleSources, setRatedArticleSources] = useState<AdminRatedArticleSource[]>([]);
   const [ratedArticles, setRatedArticles] = useState<AdminRatedArticle[]>([]);
   const [selectedRatedSourceId, setSelectedRatedSourceId] = useState("");
@@ -105,7 +141,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         setPageStatus("loading");
         setPageMessage("正在加载后台概览、发送记录、失败日志和用户反馈。");
 
-        const [overviewResponse, recentResponse, failedResponse, sourceConfigResponse, feedbackResponse] = await Promise.all([
+        const [overviewResponse, recentResponse, failedResponse, sourceConfigResponse, modelConfigResponse, feedbackResponse] = await Promise.all([
           fetch(toApiUrl(apiBaseUrl, "/api/admin/overview"), {
             headers: createAdminHeaders(adminToken),
             cache: "no-store",
@@ -122,23 +158,29 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
             headers: createAdminHeaders(adminToken),
             cache: "no-store",
           }),
+          fetch(toApiUrl(apiBaseUrl, "/api/admin/model-config"), {
+            headers: createAdminHeaders(adminToken),
+            cache: "no-store",
+          }),
           fetch(toApiUrl(apiBaseUrl, "/api/admin/feedback?limit=50"), {
             headers: createAdminHeaders(adminToken),
             cache: "no-store",
           }),
         ]);
 
-        const [overviewPayload, recentPayload, failedPayload, sourceConfigPayload, feedbackPayload] = (await Promise.all([
+        const [overviewPayload, recentPayload, failedPayload, sourceConfigPayload, modelConfigPayload, feedbackPayload] = (await Promise.all([
           overviewResponse.json(),
           recentResponse.json(),
           failedResponse.json(),
           sourceConfigResponse.json(),
+          modelConfigResponse.json(),
           feedbackResponse.json(),
         ])) as [
           AdminOverviewResponse,
           AdminSendRecordsResponse,
           AdminSendRecordsResponse,
           AdminSourceConfigResponse,
+          AdminModelConfigResponse,
           AdminFeedbackResponse,
         ];
 
@@ -162,6 +204,10 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
           throw new Error(sourceConfigPayload.message);
         }
 
+        if (!modelConfigPayload.ok) {
+          throw new Error(modelConfigPayload.message);
+        }
+
         if (!feedbackPayload.ok) {
           throw new Error(feedbackPayload.message);
         }
@@ -172,6 +218,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         setFeedbackItems(feedbackPayload.feedbackItems);
         setWechatSourceRows(sourceConfigPayload.config.wechatSources.map(toWechatDraftRow));
         setWebsiteSourceRows(sourceConfigPayload.config.websiteSources.map(toWebsiteDraftRow));
+        setModelConfigDraft(toModelConfigDraft(modelConfigPayload.config));
         setSelectedRunId((current) => current || recentPayload.records[0]?.runId || failedPayload.records[0]?.runId || "");
         setPageStatus("ready");
         setPageMessage("后台数据已更新。");
@@ -328,6 +375,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     setSelectedRecord(null);
     setWechatSourceRows([]);
     setWebsiteSourceRows([]);
+    setModelConfigDraft(DEFAULT_MODEL_DRAFT);
+    setModelConfigStatus("idle");
+    setModelConfigMessage("模型配置会保存到本地 JSON，并尽量同步到 Article Source Hub。");
     setRatedArticleSources([]);
     setRatedArticles([]);
     setSelectedRatedSourceId("");
@@ -422,6 +472,44 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     } catch (error) {
       setSourceConfigStatus("failed");
       setSourceConfigMessage(error instanceof Error ? error.message : "来源配置保存失败");
+    }
+  }
+
+  async function saveModelConfig(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!adminToken) {
+      return;
+    }
+
+    setModelConfigStatus("loading");
+    setModelConfigMessage("正在保存并同步模型配置。");
+
+    try {
+      const response = await fetch(toApiUrl(apiBaseUrl, "/api/admin/model-config"), {
+        method: "POST",
+        headers: {
+          ...createAdminHeaders(adminToken),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(fromModelConfigDraft(modelConfigDraft)),
+      });
+      const payload = (await response.json()) as AdminModelConfigUpdateResponse;
+
+      if (!payload.ok) {
+        throw new Error(payload.message);
+      }
+
+      setModelConfigDraft(toModelConfigDraft(payload.config));
+      setModelConfigStatus(payload.sync.ok ? "idle" : "failed");
+      setModelConfigMessage(
+        payload.sync.ok
+          ? "已保存并同步到 Article Source Hub。"
+          : payload.sync.message ?? "模型配置已保存，但同步到 Article Source Hub 失败。",
+      );
+    } catch (error) {
+      setModelConfigStatus("failed");
+      setModelConfigMessage(error instanceof Error ? error.message : "模型配置保存失败");
     }
   }
 
@@ -546,6 +634,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
       <nav className="admin-anchor-nav glass-panel" aria-label="管理后台快速导航">
         <a href="#admin-access">入口</a>
         <a href="#admin-sources">来源池</a>
+        <a href="#admin-models">模型</a>
         <a href="#admin-overview">概览</a>
         <a href="#admin-health">健康</a>
         <a href="#admin-rated">已评分文章</a>
@@ -700,6 +789,90 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 {sourceConfigMessage}
               </p>
             </form>
+        </section>
+
+        <section className="panel stack-md model-config-panel" id="admin-models">
+          <div className="admin-section-toolbar">
+            <div className="stack-sm">
+              <p className="meta-text">Model Routing</p>
+              <h2 className="section-title">模型配置</h2>
+              <p className="body-copy">在后台切换评分、主题整合和最终整合使用的模型。API Key 和接口地址仍由服务器 .env 管理。</p>
+            </div>
+            <span className="status-pill" data-status="pending">
+              {modelConfigDraft.updatedAt ? `更新于 ${formatDateTime(modelConfigDraft.updatedAt)}` : "默认配置"}
+            </span>
+          </div>
+
+          <form className="model-config-form stack-md" onSubmit={saveModelConfig}>
+            <div className="model-provider-grid">
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={modelConfigDraft.deepseekEnabled}
+                  onChange={(event) => setModelConfigDraft((draft) => ({ ...draft, deepseekEnabled: event.target.checked }))}
+                />
+                启用 DeepSeek
+              </label>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={modelConfigDraft.mimoEnabled}
+                  onChange={(event) => setModelConfigDraft((draft) => ({ ...draft, mimoEnabled: event.target.checked }))}
+                />
+                启用 MiMo
+              </label>
+            </div>
+
+            <div className="model-config-grid">
+              <label className="stack-sm">
+                <span className="field-label">评分模式</span>
+                <select
+                  className="text-input"
+                  value={modelConfigDraft.articleMode}
+                  onChange={(event) => setModelConfigDraft((draft) => ({ ...draft, articleMode: event.target.value as ArticleAssessmentMode }))}
+                  disabled={!adminToken || modelConfigStatus === "loading"}
+                >
+                  <option value="single">单评</option>
+                  <option value="double">双评</option>
+                </select>
+              </label>
+              <ModelSelect
+                label="评分模型 A"
+                value={modelConfigDraft.articleModelA}
+                disabled={!adminToken || modelConfigStatus === "loading"}
+                onChange={(value) => setModelConfigDraft((draft) => ({ ...draft, articleModelA: value }))}
+              />
+              {modelConfigDraft.articleMode === "double" ? (
+                <ModelSelect
+                  label="评分模型 B"
+                  value={modelConfigDraft.articleModelB}
+                  disabled={!adminToken || modelConfigStatus === "loading"}
+                  onChange={(value) => setModelConfigDraft((draft) => ({ ...draft, articleModelB: value }))}
+                />
+              ) : null}
+              <ModelSelect
+                label="主题整合模型"
+                value={modelConfigDraft.sectionModel}
+                disabled={!adminToken || modelConfigStatus === "loading"}
+                onChange={(value) => setModelConfigDraft((draft) => ({ ...draft, sectionModel: value }))}
+              />
+              <ModelSelect
+                label="最终整合模型"
+                value={modelConfigDraft.summaryModel}
+                disabled={!adminToken || modelConfigStatus === "loading"}
+                onChange={(value) => setModelConfigDraft((draft) => ({ ...draft, summaryModel: value }))}
+              />
+            </div>
+
+            <div className="button-row">
+              <button className="primary-button state-transition" type="submit" disabled={!adminToken || modelConfigStatus === "loading"}>
+                {modelConfigStatus === "loading" ? "正在保存" : "保存模型配置"}
+              </button>
+            </div>
+            <p className="helper-text" data-status={modelConfigStatus === "failed" ? "error" : "idle"}>
+              {modelConfigMessage}
+            </p>
+          </form>
         </section>
 
         {overview ? (
@@ -1152,6 +1325,36 @@ function ScoreTile({ label, value }: { label: string; value: number }) {
   );
 }
 
+function ModelSelect({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: AdminChatModelId;
+  disabled: boolean;
+  onChange: (value: AdminChatModelId) => void;
+}) {
+  return (
+    <label className="stack-sm">
+      <span className="field-label">{label}</span>
+      <select
+        className="text-input"
+        value={value}
+        onChange={(event) => onChange(event.target.value as AdminChatModelId)}
+        disabled={disabled}
+      >
+        {MODEL_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function createAdminHeaders(token: string) {
   return {
     Authorization: `Bearer ${token}`,
@@ -1286,6 +1489,62 @@ function fromWebsiteDraftRow(row: WebsiteSourceDraftRow) {
     enabled: row.enabled,
     priority: Number(row.priority),
   };
+}
+
+function toModelConfigDraft(config: {
+  providers: {
+    deepseek?: { enabled?: boolean };
+    mimo?: { enabled?: boolean };
+  };
+  articleAssessment: {
+    mode: string;
+    models: string[];
+  };
+  sectionGeneration: {
+    model: string;
+  };
+  summaryGeneration: {
+    model: string;
+  };
+  updatedAt?: string | null;
+}): ModelConfigDraft {
+  const articleModels = config.articleAssessment.models.filter(isAdminChatModel);
+
+  return {
+    deepseekEnabled: config.providers.deepseek?.enabled !== false,
+    mimoEnabled: config.providers.mimo?.enabled === true,
+    articleMode: config.articleAssessment.mode === "double" ? "double" : "single",
+    articleModelA: articleModels[0] ?? DEFAULT_MODEL_DRAFT.articleModelA,
+    articleModelB: articleModels[1] ?? DEFAULT_MODEL_DRAFT.articleModelB,
+    sectionModel: isAdminChatModel(config.sectionGeneration.model) ? config.sectionGeneration.model : DEFAULT_MODEL_DRAFT.sectionModel,
+    summaryModel: isAdminChatModel(config.summaryGeneration.model) ? config.summaryGeneration.model : DEFAULT_MODEL_DRAFT.summaryModel,
+    updatedAt: config.updatedAt ?? null,
+  };
+}
+
+function fromModelConfigDraft(draft: ModelConfigDraft) {
+  const models = draft.articleMode === "double" ? [draft.articleModelA, draft.articleModelB] : [draft.articleModelA];
+
+  return {
+    providers: {
+      deepseek: { enabled: draft.deepseekEnabled },
+      mimo: { enabled: draft.mimoEnabled },
+    },
+    articleAssessment: {
+      mode: draft.articleMode,
+      models,
+    },
+    sectionGeneration: {
+      model: draft.sectionModel,
+    },
+    summaryGeneration: {
+      model: draft.summaryModel,
+    },
+  };
+}
+
+function isAdminChatModel(value: string): value is AdminChatModelId {
+  return MODEL_OPTIONS.some((option) => option.value === value);
 }
 
 function toApiUrl(baseUrl: string, pathname: string) {

@@ -25,7 +25,7 @@ NewsYY-v2 负责最终用户体验：
 - 定时发送：`npm run send:scheduled` 支持按用户设定时间发送、失败重试和同日去重。
 - 历史记录：普通用户查看最近发送状态、日期、收件邮箱和晨报摘要；技术信息默认折叠，完整晨报可按需展开，移动端发送列表分页展示。
 - 管理后台：查看用户数、成功率、健康检查、来源配置、用户反馈、发送记录、失败日志、已评分文章评分，并基于历史内容手动重发。
-- 文章来源池：`article-source-hub/` 支持 RSS / WeChat 采集、DeepSeek 四维评分、AI 编辑标题、规则打标和文章查询 API。
+- 文章来源池：`article-source-hub/` 支持 RSS / WeChat 采集、可配置模型四维评分、AI 编辑标题、规则打标和文章查询 API。
 
 ## 技术栈
 
@@ -34,7 +34,7 @@ NewsYY-v2 负责最终用户体验：
 - 数据库：PostgreSQL、Prisma 7
 - 邮件：Resend
 - 搜索：Article Source Hub 优先，素材不足时回退智谱搜索；后续可接 SearXNG
-- 生成：DeepSeek
+- 生成：DeepSeek / MiMo，可在 `/admin` 配置不同环节使用的模型
 - 样式：全局 CSS + design tokens
 
 ## 运行方式
@@ -166,7 +166,12 @@ mkdir -p /www/NewsYY/logs
 RESEND_API_KEY=
 ZHIPU_API_KEY=
 DEEPSEEK_API_KEY=
-DEEPSEEK_MODEL=deepseek-v4-flash
+DEEPSEEK_CHAT_COMPLETIONS_URL=https://api.deepseek.com/chat/completions
+DEEPSEEK_MODEL=deepseek-v4-pro
+DEEPSEEK_SECTION_MODEL=deepseek-v4-pro
+DEEPSEEK_SUMMARY_MODEL=deepseek-v4-pro
+MIMO_API_KEY=
+MIMO_CHAT_COMPLETIONS_URL=
 ZHIPU_SEARCH_ENGINE=search_std
 SEARCH_PROVIDER=hybrid
 ARTICLE_SOURCE_HUB_BASE_URL=http://127.0.0.1:3200
@@ -193,6 +198,9 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:3001
 - `ADMIN_API_TOKEN` 是后台页面的独立管理员令牌，不复用普通用户登录态。
 - `BRIEF_EMAIL_FROM` 用于晨报发送和后台重发，`VERIFY_EMAIL_FROM` 用于登录验证码；未配置时都会回退到旧的 `EMAIL_FROM`。
 - `USE_MOCK_SERVICES=true` 可跳过真实供应商调用，适合本地 UI 和 API 联调。
+- `DEEPSEEK_CHAT_COMPLETIONS_URL` 和 `MIMO_CHAT_COMPLETIONS_URL` 是 OpenAI-compatible Chat Completions 接口地址；MiMo 只有在后台启用并配置 `MIMO_API_KEY` 与 `MIMO_CHAT_COMPLETIONS_URL` 后才会被调用。
+- 模型用途通过 `/admin` 的“模型配置”维护，默认配置文件是 `config/model-config.json`：评分单评使用 `deepseek-v4-flash`，主题整合和最终整合使用 `deepseek-v4-pro`。后台保存后会尽量同步到 Article Source Hub。
+- 后台只配置供应商启用状态、单评/双评和模型选择，不编辑 API Key 或 Base URL，避免密钥进入浏览器。
 - `SEARCH_PROVIDER=hybrid` 会优先查询 Article Source Hub，入库文章不足时再回退智谱搜索；也可设为 `article-source-hub`、`zhipu` 或 `searxng`。
 - `ARTICLE_SOURCE_HUB_BASE_URL` 指向本机 Article Source Hub 服务，默认开发地址建议为 `http://127.0.0.1:3200`。
 - `ARTICLE_SOURCE_HUB_API_KEY` 必须和 `article-source-hub/.env` 里的 `ARTICLE_HUB_API_KEY` 完全一致。
@@ -233,7 +241,7 @@ npm run send:with-collect
   -> POST /api/send-brief
   -> 校验登录用户与订阅状态
   -> 搜索候选新闻
-  -> DeepSeek 生成晨报 JSON
+  -> 后台配置的模型生成晨报 JSON
   -> 渲染 HTML 邮件
   -> Resend 发送
   -> 写入 SendRecord
@@ -266,8 +274,8 @@ cron / 手动执行 npm run send:scheduled
   -> 每个主题按摘要型 2 条、标准型 4 条、深度型 8 条选材
   -> 已评分候选不满时，先用 Article Source Hub 站内宽搜补齐，仍不足才调用智谱
   -> 条目标题优先使用 Article Source Hub 的 AI 编辑标题，原始标题保留为 originalTitle 供后台溯源
-  -> DeepSeek 栏目 prompt 逐条总结已选素材，不能合并、删除或替换
-  -> DeepSeek 全文 prompt 只整理标题、开场摘要和今日重点
+  -> 栏目整合模型逐条总结已选素材，不能合并、删除或替换
+  -> 最终整合模型只整理标题、开场摘要和今日重点
   -> 全文标题固定为“NewsYY每日晨报 | 具体新闻主线”，不再包含日期；标题和开场摘要宁愿稍长，也不能硬截断实体、金额或半句话
 ```
 

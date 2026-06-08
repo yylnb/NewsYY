@@ -1486,6 +1486,37 @@ a.secondary-button:hover {
   resize: vertical;
 }
 
+.model-config-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.model-provider-grid,
+.model-config-grid {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.model-provider-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.model-config-grid {
+  grid-template-columns: repeat(3, minmax(10rem, 1fr));
+}
+
+.model-config-panel .text-input {
+  min-height: 2.35rem;
+}
+
+.model-config-panel .checkbox-row {
+  background: rgb(255 249 238 / 0.48);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  min-height: 2.35rem;
+  padding: 0 var(--space-3);
+}
+
 .checkbox-row {
   align-items: center;
   color: var(--text-muted);
@@ -2046,7 +2077,9 @@ a.secondary-button:hover {
   .detail-grid,
   .admin-status-strip,
   .metrics-grid,
-  .health-grid {
+  .health-grid,
+  .model-provider-grid,
+  .model-config-grid {
     grid-template-columns: 1fr;
   }
 

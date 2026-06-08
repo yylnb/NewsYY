@@ -5,6 +5,7 @@ import { listCandidateArticles, listRatedArticles, searchArticles } from "../ser
 import { runCollection } from "../services/collection.ts";
 import { seedDefaults } from "../services/seed.ts";
 import { syncSourceConfig } from "../services/source-config.ts";
+import { getModelRuntimeConfig, saveModelRuntimeConfig } from "../config/model-config.ts";
 
 export function createApp() {
   const app = new Hono();
@@ -67,6 +68,21 @@ export function createApp() {
     const result = await syncSourceConfig(body);
 
     return context.json({ ok: true, ...result });
+  });
+
+  app.get("/api/model-config", async (context) => {
+    const config = await getModelRuntimeConfig();
+    return context.json({ ok: true, config });
+  });
+
+  app.post("/api/model-config", async (context) => {
+    try {
+      const body = await context.req.json().catch(() => ({}));
+      const config = await saveModelRuntimeConfig(body);
+      return context.json({ ok: true, config });
+    } catch (error) {
+      return context.json({ ok: false, message: error instanceof Error ? error.message : "Model config update failed" }, 400);
+    }
   });
 
   app.get("/api/articles/search", async (context) => {

@@ -127,9 +127,23 @@ PORT=3200
 ARTICLE_HUB_API_KEY=replace-with-a-long-random-string
 WECHAT_EXPORTER_BASE_URL=http://127.0.0.1:3100
 WECHAT_EXPORTER_AUTH_KEY=your-wechat-exporter-key
+DEEPSEEK_API_KEY=
+DEEPSEEK_CHAT_COMPLETIONS_URL=https://api.deepseek.com/chat/completions
+MIMO_API_KEY=
+MIMO_CHAT_COMPLETIONS_URL=
+ARTICLE_ASSESSMENT_MODEL=deepseek-v4-flash
+ARTICLE_ASSESSMENT_CONCURRENCY=
+ARTICLE_ASSESSMENT_RATE_LIMIT_RETRY_DELAY_MS=8000
+ARTICLE_ASSESSMENT_FAILED_RETRY_DELAY_MS=1800000
 ```
 
 建议把主项目的 `DATABASE_URL` 留给 NewsYY-v2，Article Source Hub 使用 `ARTICLE_HUB_DATABASE_URL` 指向自己的 schema。不要让 Article Source Hub 的 Prisma schema 直接操作主项目 `public` schema。
+
+评分模型优先读取 `article-source-hub/config/model-config.json`，也可以由主项目 `/admin` 的“模型配置”保存后同步。默认是单评 `deepseek-v4-flash`；可切换为 DeepSeek 和 MiMo 的单评或双评。双评会分别获取四维评分并取平均；如果只有一个模型成功，会降级使用成功模型结果，并在 `assessmentModel` 中记录 `fallback:<model>`。
+
+MiMo 参与评分时默认并发降为 1，避免更容易触发速率限制；也可以通过 `ARTICLE_ASSESSMENT_CONCURRENCY` 显式覆盖。遇到 `Too many requests`、`rate limit` 或 `429` 时，单篇文章会按 `ARTICLE_ASSESSMENT_RATE_LIMIT_RETRY_DELAY_MS` 做退避重试。最终仍失败的限速文章会保持 `assessmentStatus=failed`，下一次评分任务会在 `ARTICLE_ASSESSMENT_FAILED_RETRY_DELAY_MS` 后重新捞起，不需要手动改回 pending。
+
+`.env` 只保存 API Key 和 OpenAI-compatible Chat Completions 接口地址，后台页面不编辑密钥。
 
 ## 数据模型
 

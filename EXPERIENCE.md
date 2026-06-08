@@ -1350,3 +1350,104 @@ PM2 服务组恢复为前端、主后端和 Article Hub 各一个进程，状态
 ### 经验
 
 生产排障不一定要追求零秒中断。对于刚部署阶段的重复 PM2 进程，短暂停机重建唯一进程组比在混乱状态下逐个删 id 更可靠。
+
+## 案例 40：多模型接入不要只改 `.env`
+
+### 尝试
+
+为了让小米 MiMo 分担 DeepSeek 在评分、主题整合和最终整合里的任务，最初方案是新增 `.env` / `.env.example` 配置，通过环境变量控制是否启用 DeepSeek、是否启用 MiMo，以及各环节使用哪些模型。
+
+### 碰壁
+
+用户进一步要求可以直接在 `http://xxx/admin` 里配置模型使用。如果只靠 `.env`，每次切换都要改服务器文件并重启服务，不符合运营后台的使用方式；如果把 API Key 放进后台表单，又会让密钥进入浏览器，扩大安全边界。
+
+### 纠正
+
+把配置拆成两层：
+
+- `.env` 只保存 API Key 和 OpenAI-compatible Chat Completions endpoint。
+- `/admin` 只保存供应商启用状态、评分单评/双评、评分模型、主题整合模型和最终整合模型。
+
+主项目使用 `config/model-config.json`，Article Source Hub 使用 `article-source-hub/config/model-config.json`。后台保存主项目配置后，会尽量同步到 Article Source Hub；Hub 不可达时主项目配置仍保存成功，并提示同步失败。
+
+### 成功
+
+模型池固定为 `deepseek-v4-flash`、`deepseek-v4-pro`、`mimo-v2.5`、`mimo-v2.5-pro`。主题整合和最终整合使用单模型；文章评分支持单评和双评。类型检查通过：
+
+```powershell
+npm.cmd run typecheck
+cd article-source-hub
+npm.cmd run typecheck
+```
+
+### 经验
+
+密钥和运行策略不是同一层配置。密钥适合留在服务器环境变量里，模型路由策略适合放到管理员后台；这样既能让运营切换模型，又不会把密钥暴露给浏览器。
+
+## 案例 41：MiMo 评分比 DeepSeek 更容易触发速率限制
+
+### 尝试
+
+接入 MiMo 后，文章评分按原有 Article Source Hub 并发策略运行。DeepSeek 过去在这个并发下没有明显问题，于是初始实现沿用了默认并发。
+
+### 碰壁
+
+实际运行中，MiMo 返回大量：
+
+```text
+Too many requests
+```
+
+部分文章被写成 `assessmentStatus=failed`。更重要的是，原来的待评分查询不会再次捞起 `failed` 文章，这意味着限速造成的失败需要手动干预。
+
+### 纠正
+
+评分任务改为：
+
+- MiMo 参与评分时，未显式配置 `ARTICLE_ASSESSMENT_CONCURRENCY` 的情况下默认并发降为 1。
+- 遇到 `Too many requests`、`rate limit` 或 `429` 时，按 `ARTICLE_ASSESSMENT_RATE_LIMIT_RETRY_DELAY_MS` 做退避重试。
+- 限速失败的文章写入 `assessedAt`，并在 `ARTICLE_ASSESSMENT_FAILED_RETRY_DELAY_MS` 后重新进入评分候选。
+- `assess` 脚本在断开 Prisma 后显式退出，避免终端在 `finished` 后迟迟不回到提示符。
+
+### 成功
+
+MiMo 限速不会再让文章永久停留在 failed 状态。默认策略更保守，仍允许通过环境变量按实际套餐限额调整并发和退避窗口。
+
+### 经验
+
+不同模型供应商的限速模型不能按一个默认并发假设处理。引入新供应商时，评分任务要把“限速失败”和“内容结构失败”区分开；前者应该自动延后重试，后者才需要人工排查 prompt 或正文质量。
+
+## 案例 42：双评只落库一次，终端日志不能按模型次数理解
+
+### 尝试
+
+双评实现后，终端仍然每篇文章只显示一次：
+
+```text
+[article-assessment] assessing ...
+[article-assessment] assessed ...
+```
+
+直观看起来像每篇文章只评了一次。
+
+### 碰壁
+
+这里容易把“文章级日志”误解成“模型级日志”。实际代码是在同一篇文章内部同时请求两个模型，合并两个结果后只更新一次 `Article` 记录；终端默认日志只记录文章级开始和文章级写入成功。
+
+### 纠正
+
+明确双评写入语义：
+
+- 两个模型都成功时，四维分数取平均，标签合并去重。
+- `aiTitle`、`aiSummary`、`primaryThemeKey` 使用第一个成功模型的结果。
+- `qualityScore` 根据平均后的四维分重新计算。
+- `assessmentModel` 写成 `dual:<modelA>+<modelB>:four-dimension-title-v1`。
+- 只有一个模型成功时，使用成功模型完整结果，`assessmentModel` 写成 `fallback:<model>:four-dimension-title-v1`。
+
+### 成功
+
+判断双评是否成功不再依赖终端日志条数，而是查看数据库中的 `assessmentModel`。`dual:` 代表双评成功，`fallback:` 代表只有一个模型成功。
+
+### 经验
+
+批处理日志要区分“任务级、文章级、供应商级”。如果业务结果只落库一次，就不应该用日志出现次数推断内部调用次数；关键判据应写入持久化字段，便于后台和数据库排查。

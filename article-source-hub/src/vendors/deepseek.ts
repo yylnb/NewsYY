@@ -25,7 +25,7 @@ export async function generateJsonWithDeepSeek(input: {
     throw new Error("DEEPSEEK_API_KEY is required for article assessment.");
   }
 
-  const response = await fetch("https://api.deepseek.com/chat/completions", {
+  const response = await fetch(process.env.DEEPSEEK_CHAT_COMPLETIONS_URL?.trim() || "https://api.deepseek.com/chat/completions", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

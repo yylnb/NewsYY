@@ -36,7 +36,7 @@ export async function generateWithDeepSeek(
     throw new Error("缺少 DEEPSEEK_API_KEY");
   }
 
-  const response = await fetch("https://api.deepseek.com/chat/completions", {
+  const response = await fetch(process.env.DEEPSEEK_CHAT_COMPLETIONS_URL?.trim() || "https://api.deepseek.com/chat/completions", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

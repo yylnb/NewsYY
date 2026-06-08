@@ -1,5 +1,11 @@
 import { getPrismaClient } from "../db/prisma.ts";
-import { generateJsonWithDeepSeek } from "../vendors/deepseek.ts";
+import {
+  assertModelReady,
+  getModelRuntimeConfig,
+  type ChatModelId,
+  type ModelRuntimeConfig,
+} from "../config/model-config.ts";
+import { generateJsonWithModel } from "../vendors/model-chat.ts";
 import { slugify } from "./articles.ts";
 import {
   TOPIC_THEME_KEYS,
@@ -18,6 +24,22 @@ type AssessmentPayload = {
   timelinessScore?: unknown;
   accessibilityScore?: unknown;
   credibilityScore?: unknown;
+};
+
+type NormalizedAssessment = {
+  aiTitle: string;
+  aiSummary: string;
+  tags: string[];
+  primaryThemeKey: string;
+  importanceScore: number;
+  timelinessScore: number;
+  accessibilityScore: number;
+  credibilityScore: number;
+};
+
+type ModelAssessmentResult = {
+  assessment: NormalizedAssessment;
+  modelLabel: string;
 };
 
 const THEME_PROMPT_REFERENCE = formatThemePromptReference();
@@ -40,10 +62,12 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
   const prisma = getPrismaClient();
   const batchSize = readAssessmentBatchSize();
   const maxPerRun = readAssessmentMaxPerRun(batchSize);
-  const concurrency = readAssessmentConcurrency();
-  const model = process.env.ARTICLE_ASSESSMENT_MODEL?.trim() || "deepseek-v4-flash";
-  if (!process.env.DEEPSEEK_API_KEY?.trim()) {
-    console.warn("[article-assessment] skipped because DEEPSEEK_API_KEY is not configured");
+  const modelConfig = await getModelRuntimeConfig();
+  const readyModels = getReadyAssessmentModels(modelConfig);
+  const concurrency = readAssessmentConcurrency(hasMimoModel(readyModels));
+
+  if (readyModels.length === 0) {
+    console.warn("[article-assessment] skipped because no configured assessment model is ready");
     return {
       checkedCount: 0,
       assessedCount: 0,
@@ -58,7 +82,8 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
     skippedCount: 0,
   };
 
-  console.log("[article-assessment] start", { batchSize, maxPerRun, concurrency, model });
+  const modelLabel = modelConfig.articleAssessment.mode === "double" ? readyModels.join("+") : readyModels[0];
+  console.log("[article-assessment] start", { batchSize, maxPerRun, concurrency, model: modelLabel });
 
   while (result.checkedCount < maxPerRun) {
     const articles = await loadPendingAssessmentArticles(Math.min(batchSize, maxPerRun - result.checkedCount));
@@ -69,7 +94,7 @@ export async function assessPendingArticles(): Promise<AssessmentResult> {
 
     const checkedOffset = result.checkedCount;
     const outcomes = await mapWithConcurrency(articles, concurrency, (article, index) =>
-      assessOneArticle(article, model, checkedOffset + index + 1),
+      assessOneArticle(article, modelConfig, readyModels, checkedOffset + index + 1),
     );
 
     result.checkedCount += articles.length;
@@ -88,7 +113,8 @@ type PendingAssessmentArticle = Awaited<ReturnType<typeof loadPendingAssessmentA
 
 async function assessOneArticle(
   article: PendingAssessmentArticle,
-  model: string,
+  modelConfig: ModelRuntimeConfig,
+  readyModels: ChatModelId[],
   checked: number,
 ): Promise<Pick<AssessmentResult, "assessedCount" | "failedCount" | "skippedCount">> {
   const prisma = getPrismaClient();
@@ -110,7 +136,8 @@ async function assessOneArticle(
       sourceName: article.sourceName,
       title: article.title.slice(0, 80),
     });
-    const assessment = await requestAssessmentWithRetry(article, model);
+    const result = await requestAssessmentWithRetry(article, modelConfig, readyModels);
+    const assessment = result.assessment;
     const qualityScore = calculateQualityScore(assessment);
 
     await prisma.article.update({
@@ -124,7 +151,7 @@ async function assessOneArticle(
         scoreAccessibility: assessment.accessibilityScore,
         scoreCredibility: assessment.credibilityScore,
         qualityScore,
-        assessmentModel: formatAssessmentModel(model),
+        assessmentModel: formatAssessmentModel(result.modelLabel),
         assessedAt: new Date(),
         assessmentStatus: "success",
         assessmentError: null,
@@ -146,6 +173,7 @@ async function assessOneArticle(
       data: {
         assessmentStatus: "failed",
         assessmentError: message,
+        assessedAt: new Date(),
       },
     });
     console.error("[article-assessment] failed", {
@@ -179,6 +207,7 @@ async function mapWithConcurrency<T, R>(
 
 function loadPendingAssessmentArticles(limit: number) {
   const prisma = getPrismaClient();
+  const failedRetryBefore = new Date(Date.now() - readAssessmentFailedRetryDelayMs());
 
   return prisma.article.findMany({
     where: {
@@ -198,6 +227,39 @@ function loadPendingAssessmentArticles(limit: number) {
                   },
                 },
               ],
+            },
+            {
+              assessmentStatus: "failed",
+              OR: [
+                { assessedAt: null },
+                { assessedAt: { lte: failedRetryBefore } },
+              ],
+              assessmentError: {
+                contains: "Too many requests",
+                mode: "insensitive",
+              },
+            },
+            {
+              assessmentStatus: "failed",
+              OR: [
+                { assessedAt: null },
+                { assessedAt: { lte: failedRetryBefore } },
+              ],
+              assessmentError: {
+                contains: "rate limit",
+                mode: "insensitive",
+              },
+            },
+            {
+              assessmentStatus: "failed",
+              OR: [
+                { assessedAt: null },
+                { assessedAt: { lte: failedRetryBefore } },
+              ],
+              assessmentError: {
+                contains: "429",
+                mode: "insensitive",
+              },
             },
           ],
         },
@@ -229,26 +291,22 @@ async function requestAssessmentWithRetry(
     summary: string | null;
     contentText: string | null;
   },
-  model: string,
-) {
+  modelConfig: ModelRuntimeConfig,
+  readyModels: ChatModelId[],
+): Promise<ModelAssessmentResult> {
   const attempts = readAssessmentMaxAttempts();
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      return normalizeAssessment(
-        JSON.parse(
-          await generateJsonWithDeepSeek({
-            model,
-            messages: buildAssessmentMessages(article),
-          }),
-        ),
-        article.title,
-      );
+      return await requestAssessmentOnce(article, modelConfig, readyModels);
     } catch (error) {
       lastError = error;
 
       if (attempt < attempts) {
+        if (isRateLimitError(error)) {
+          await sleep(readAssessmentRateLimitRetryDelayMs(attempt));
+        }
         console.warn("[article-assessment] retrying assessment", {
           attempt,
           attempts,
@@ -347,7 +405,109 @@ ${body}
   ];
 }
 
-function normalizeAssessment(value: unknown, originalTitle: string) {
+async function requestAssessmentOnce(
+  article: {
+    title: string;
+    url: string;
+    sourceName: string;
+    publishedAt: Date | null;
+    summary: string | null;
+    contentText: string | null;
+  },
+  modelConfig: ModelRuntimeConfig,
+  readyModels: ChatModelId[],
+): Promise<ModelAssessmentResult> {
+  const models = modelConfig.articleAssessment.mode === "double" ? readyModels.slice(0, 2) : readyModels.slice(0, 1);
+  const outcomes = await Promise.allSettled(models.map((model) => requestSingleModelAssessment(article, model)));
+  const successful = outcomes
+    .map((outcome, index) => ({ outcome, model: models[index] }))
+    .filter((item): item is { outcome: PromiseFulfilledResult<NormalizedAssessment>; model: ChatModelId } => item.outcome.status === "fulfilled");
+
+  if (successful.length === 0) {
+    const messages = outcomes.map((outcome) => (outcome.status === "rejected" ? errorToMessage(outcome.reason) : "")).filter(Boolean);
+    throw new Error(messages.join(" | ") || "All assessment models failed.");
+  }
+
+  if (modelConfig.articleAssessment.mode === "double" && successful.length >= 2) {
+    return {
+      assessment: mergeAssessments(successful.map((item) => item.outcome.value)),
+      modelLabel: `dual:${successful.map((item) => item.model).join("+")}`,
+    };
+  }
+
+  return {
+    assessment: successful[0].outcome.value,
+    modelLabel: modelConfig.articleAssessment.mode === "double" ? `fallback:${successful[0].model}` : successful[0].model,
+  };
+}
+
+async function requestSingleModelAssessment(
+  article: {
+    title: string;
+    url: string;
+    sourceName: string;
+    publishedAt: Date | null;
+    summary: string | null;
+    contentText: string | null;
+  },
+  model: ChatModelId,
+) {
+  return normalizeAssessment(
+    JSON.parse(
+      await generateJsonWithModel({
+        model,
+        messages: buildAssessmentMessages(article),
+      }),
+    ),
+    article.title,
+  );
+}
+
+function mergeAssessments(assessments: NormalizedAssessment[]): NormalizedAssessment {
+  const primary = assessments[0];
+
+  return {
+    ...primary,
+    tags: mergeTags(assessments.flatMap((assessment) => assessment.tags)),
+    importanceScore: averageScore(assessments.map((assessment) => assessment.importanceScore)),
+    timelinessScore: averageScore(assessments.map((assessment) => assessment.timelinessScore)),
+    accessibilityScore: averageScore(assessments.map((assessment) => assessment.accessibilityScore)),
+    credibilityScore: averageScore(assessments.map((assessment) => assessment.credibilityScore)),
+  };
+}
+
+function mergeTags(tags: string[]) {
+  return Array.from(new Set(tags)).slice(0, 20);
+}
+
+function averageScore(scores: number[]) {
+  return Number((scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(2));
+}
+
+function getReadyAssessmentModels(modelConfig: ModelRuntimeConfig) {
+  const models = modelConfig.articleAssessment.mode === "double"
+    ? modelConfig.articleAssessment.models.slice(0, 2)
+    : modelConfig.articleAssessment.models.slice(0, 1);
+
+  return models.filter((model) => {
+    try {
+      assertModelReady(modelConfig, model);
+      return true;
+    } catch (error) {
+      console.warn("[article-assessment] model is not ready", {
+        model,
+        message: errorToMessage(error),
+      });
+      return false;
+    }
+  });
+}
+
+function hasMimoModel(models: ChatModelId[]) {
+  return models.some((model) => model.startsWith("mimo-"));
+}
+
+function normalizeAssessment(value: unknown, originalTitle: string): NormalizedAssessment {
   if (!isRecord(value)) {
     throw new Error("Assessment JSON is not an object.");
   }
@@ -500,9 +660,9 @@ function readAssessmentMaxPerRun(batchSize: number) {
   return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 5000) : Math.max(batchSize, 300);
 }
 
-function readAssessmentConcurrency() {
+function readAssessmentConcurrency(hasMimo: boolean) {
   const parsed = Number(process.env.ARTICLE_ASSESSMENT_CONCURRENCY);
-  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 10) : 5;
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 10) : hasMimo ? 1 : 5;
 }
 
 function readAssessmentMaxChars() {
@@ -513,6 +673,26 @@ function readAssessmentMaxChars() {
 function readAssessmentMaxAttempts() {
   const parsed = Number(process.env.ARTICLE_ASSESSMENT_MAX_ATTEMPTS);
   return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 5) : 2;
+}
+
+function readAssessmentRateLimitRetryDelayMs(attempt: number) {
+  const parsed = Number(process.env.ARTICLE_ASSESSMENT_RATE_LIMIT_RETRY_DELAY_MS);
+  const baseDelay = Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 120000) : 8000;
+  return baseDelay * attempt;
+}
+
+function readAssessmentFailedRetryDelayMs() {
+  const parsed = Number(process.env.ARTICLE_ASSESSMENT_FAILED_RETRY_DELAY_MS);
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 24 * 60 * 60 * 1000) : 30 * 60 * 1000;
+}
+
+function isRateLimitError(error: unknown) {
+  const message = errorToMessage(error).toLowerCase();
+  return message.includes("too many requests") || message.includes("rate limit") || message.includes("429");
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function formatBeijingDateTime(value: Date) {
@@ -539,6 +719,10 @@ function stripHtml(value: string) {
     .replace(/&#39;/g, "'")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function errorToMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

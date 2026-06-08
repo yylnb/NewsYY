@@ -26,6 +26,12 @@ import {
   syncSourceConfigToArticleHub,
   type AdminSourceConfig,
 } from "./source-config.ts";
+import {
+  getModelRuntimeConfig,
+  saveModelRuntimeConfig,
+  syncModelConfigToArticleHub,
+  type ModelRuntimeConfig,
+} from "../config/model-config.ts";
 import type { AdminFeedbackItem, AdminOverview, AdminRatedArticle, AdminRatedArticleSource } from "./types.ts";
 
 type ArticleHubListResponse = {
@@ -284,6 +290,23 @@ export async function updateAdminSourceConfiguration(input: unknown): Promise<{
 }> {
   const config = await saveAdminSourceConfig(input);
   const sync = await syncSourceConfigToArticleHub(config);
+
+  return {
+    config,
+    sync,
+  };
+}
+
+export async function getAdminModelConfiguration() {
+  return getModelRuntimeConfig();
+}
+
+export async function updateAdminModelConfiguration(input: unknown): Promise<{
+  config: ModelRuntimeConfig;
+  sync: Awaited<ReturnType<typeof syncModelConfigToArticleHub>>;
+}> {
+  const config = await saveModelRuntimeConfig(input);
+  const sync = await syncModelConfigToArticleHub(config);
 
   return {
     config,

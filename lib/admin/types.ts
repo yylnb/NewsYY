@@ -1,11 +1,14 @@
 import type { SendBriefCompletionResponse, SendRecordDetail, SendRecordSummary } from "../brief/types.ts";
 import type { AccountFeedbackSourceKind, AccountFeedbackType } from "../auth/types.ts";
 import type { AdminSourceConfig, ArticleHubSyncResult } from "./source-config.ts";
+import type { ModelConfigSyncResult, ModelRuntimeConfig } from "../config/model-config.ts";
 
 export type AdminHealthChecks = {
   resend: string;
   zhipu: string;
   deepseek: string;
+  mimo: string;
+  modelConfig: string;
   briefEmailFrom: string;
   verifyEmailFrom: string;
   database: string;
@@ -141,6 +144,27 @@ export type AdminSourceConfigUpdateResponse =
       ok: true;
       config: AdminSourceConfig;
       sync: ArticleHubSyncResult;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type AdminModelConfigResponse =
+  | {
+      ok: true;
+      config: ModelRuntimeConfig;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type AdminModelConfigUpdateResponse =
+  | {
+      ok: true;
+      config: ModelRuntimeConfig;
+      sync: ModelConfigSyncResult;
     }
   | {
       ok: false;
