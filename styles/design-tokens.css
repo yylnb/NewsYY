@@ -70,7 +70,6 @@
   box-sizing: border-box;
 }
 html {
-  min-width: 320px;
   background: var(--surface-page);
   color: var(--text-primary);
   font-family: var(--font-sans);
