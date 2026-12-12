@@ -19,6 +19,7 @@ import type {
 } from "@/lib/admin/types";
 import type { SendRecordDetail, SendRecordSummary } from "@/lib/brief/types";
 import { BrandLockup } from "@/components/BrandLockup";
+import { ViSelect } from "@/components/ViSelect";
 
 type WechatSourceDraftRow = {
   id: string;
@@ -607,6 +608,9 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
     <div className="app-shell app-frame">
       <header className="site-nav glass-panel">
         <BrandLockup />
+        <nav className="nav-links" aria-label="后台导航">
+          <a href="/">返回晨报工作台</a>
+        </nav>
         <span className="env-chip">{adminToken ? "管理员已加载" : "等待令牌"}</span>
       </header>
 
@@ -646,7 +650,7 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         <section className="panel stack-md admin-access-panel" id="admin-access">
             <div className="stack-sm">
               <p className="meta-text">Access Control</p>
-              <h1 className="section-title">后台入口</h1>
+              <h2 className="section-title">后台入口</h2>
               <p className="body-copy">令牌只保存在当前浏览器，用于读取运营数据和执行重发。</p>
             </div>
 
@@ -826,15 +830,15 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
             <div className="model-config-grid">
               <label className="stack-sm">
                 <span className="field-label">评分模式</span>
-                <select
-                  className="text-input"
+                <ViSelect
+                  label="评分模式"
                   value={modelConfigDraft.articleMode}
-                  onChange={(event) => setModelConfigDraft((draft) => ({ ...draft, articleMode: event.target.value as ArticleAssessmentMode }))}
+                  onValueChange={(value) => setModelConfigDraft((draft) => ({ ...draft, articleMode: value as ArticleAssessmentMode }))}
                   disabled={!adminToken || modelConfigStatus === "loading"}
                 >
                   <option value="single">单评</option>
                   <option value="double">双评</option>
-                </select>
+                </ViSelect>
               </label>
               <ModelSelect
                 label="评分模型 A"
@@ -959,11 +963,11 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
             <div className="rated-article-controls">
               <label className="stack-sm rated-source-filter" htmlFor="rated-source-filter">
                 <span className="field-label">来源筛选</span>
-                <select
+                <ViSelect
                   id="rated-source-filter"
-                  className="text-input"
+                  label="来源筛选"
                   value={selectedRatedSourceId}
-                  onChange={(event) => setSelectedRatedSourceId(event.target.value)}
+                  onValueChange={setSelectedRatedSourceId}
                   disabled={!adminToken || ratedArticlesStatus === "loading"}
                 >
                   <option value="">全部来源</option>
@@ -972,20 +976,20 @@ export function AdminConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                       {source.name}（{source.type}）
                     </option>
                   ))}
-                </select>
+                </ViSelect>
               </label>
               <label className="stack-sm rated-source-filter" htmlFor="rated-sort-filter">
                 <span className="field-label">排序</span>
-                <select
+                <ViSelect
                   id="rated-sort-filter"
-                  className="text-input"
+                  label="排序"
                   value={ratedArticleSortBy}
-                  onChange={(event) => setRatedArticleSortBy(event.target.value as RatedArticleSortBy)}
+                  onValueChange={(value) => setRatedArticleSortBy(value as RatedArticleSortBy)}
                   disabled={!adminToken || ratedArticlesStatus === "loading"}
                 >
                   <option value="assessedAt">按评分时间</option>
                   <option value="publishedAt">按发布时间</option>
-                </select>
+                </ViSelect>
               </label>
             </div>
           </div>
@@ -1339,10 +1343,10 @@ function ModelSelect({
   return (
     <label className="stack-sm">
       <span className="field-label">{label}</span>
-      <select
-        className="text-input"
+      <ViSelect
+        label={label}
         value={value}
-        onChange={(event) => onChange(event.target.value as AdminChatModelId)}
+        onValueChange={(value) => onChange(value as AdminChatModelId)}
         disabled={disabled}
       >
         {MODEL_OPTIONS.map((option) => (
@@ -1350,7 +1354,7 @@ function ModelSelect({
             {option.label}
           </option>
         ))}
-      </select>
+      </ViSelect>
     </label>
   );
 }

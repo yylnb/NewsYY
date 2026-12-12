@@ -258,7 +258,7 @@ export function PreferenceWizard({ apiBaseUrl }: { apiBaseUrl: string }) {
         <section className="page-intro">
           <div className="section-heading">
             <span className="section-kicker">Preference Survey</span>
-            <h1>一页一页选出你真正想看的晨报</h1>
+            <h1>偏好设置</h1>
             <p>不用自己想关键词。先选大方向，再在每个主题里点选具体板块和关键词。</p>
           </div>
           <div className="intro-meta-card">
@@ -471,6 +471,7 @@ function TopicKeywordStep({
           <div className="custom-keyword-row" key={`keyword-row-${index}`}>
             <input
               className="text-input state-transition"
+              aria-label={`${topic.title}自定义关键词 ${index + 1}`}
               value={keyword}
               onChange={(event) => onUpdateKeywordRow(topic.key, index, event.target.value)}
               placeholder={`自定义${topic.title}关键词，例如你常看的球队、公司或城市`}
@@ -526,28 +527,28 @@ function FinalStep({
         <Detail label="主题" value={selectedTopics.map((topic) => topic.title).join("，")} />
         <Detail label="关键词" value={formatKeywordGroups(preferences, selectedTopics) || "未选择"} />
       </div>
-      <div className="preference-block">
-        <span className="field-label">内容风格</span>
-        <div className="style-choice-grid" role="group" aria-label="内容风格">
+      <fieldset className="preference-block">
+        <legend className="field-label">内容风格</legend>
+        <div className="style-choice-grid">
           {STYLE_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              className="topic-choice-button state-transition"
-              data-active={preferences.contentStyle === option.value}
-              type="button"
-              onClick={() =>
-                onChangePreferences((current) => ({
-                  ...current,
-                  contentStyle: option.value,
-                }))
-              }
-            >
-              <strong>{option.label}</strong>
-              <span>{option.copy}</span>
-            </button>
+            <label key={option.value} className="choice state-transition">
+              <input
+                type="radio"
+                name="content-style"
+                value={option.value}
+                checked={preferences.contentStyle === option.value}
+                onChange={() =>
+                  onChangePreferences((current) => ({ ...current, contentStyle: option.value }))
+                }
+              />
+              <span>
+                <strong>{option.label}</strong>
+                <small>{option.copy}</small>
+              </span>
+            </label>
           ))}
         </div>
-      </div>
+      </fieldset>
       <label className="stack-sm" htmlFor="scheduled-send-time">
         <span className="field-label">晨报发送时间</span>
         <p className="helper-text">按北京时间发送。保存后，下一次定时任务会在这个时间之后发送当天晨报。</p>
@@ -567,20 +568,22 @@ function FinalStep({
       <div className="preference-block">
         <span className="field-label">AI 细化偏好</span>
         <div className="preference-ai-box">
-          <button
-            className="topic-choice-button state-transition"
-            data-active={preferences.promptAssistEnabled}
-            type="button"
-            onClick={() =>
-              onChangePreferences((current) => ({
-                ...current,
-                promptAssistEnabled: !current.promptAssistEnabled,
-              }))
-            }
-          >
-            <strong>AI 帮我细化偏好</strong>
-            <span>根据已选主题和关键词生成建议词，确认后才会应用。</span>
-          </button>
+          <label className="choice state-transition">
+            <input
+              type="checkbox"
+              checked={preferences.promptAssistEnabled}
+              onChange={(event) =>
+                onChangePreferences((current) => ({
+                  ...current,
+                  promptAssistEnabled: event.target.checked,
+                }))
+              }
+            />
+            <span>
+              <strong>AI 帮我细化偏好</strong>
+              <small>根据已选主题和关键词生成建议词，确认后应用。</small>
+            </span>
+          </label>
           <button
             className="secondary-button state-transition"
             type="button"

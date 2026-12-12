@@ -13,6 +13,7 @@ import type {
   SetPasswordResponse,
 } from "@/lib/auth/types";
 import { UserNav } from "@/components/UserNav";
+import { ViSelect } from "@/components/ViSelect";
 
 export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
   const [authToken, setAuthToken] = useState("");
@@ -389,32 +390,32 @@ export function AccountConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
                 <div className="feedback-grid">
                   <label className="stack-sm" htmlFor="feedback-type">
                     <span className="field-label">反馈类型</span>
-                    <select
+                    <ViSelect
                       id="feedback-type"
-                      className="text-input state-transition"
+                      label="反馈类型"
                       value={feedbackType}
-                      onChange={(event) => setFeedbackType(event.target.value as AccountFeedbackType)}
+                      onValueChange={(value) => setFeedbackType(value as AccountFeedbackType)}
                     >
                       <option value="liked_source">喜欢的来源</option>
                       <option value="disliked_source">不喜欢的来源</option>
                       <option value="bug">Bug</option>
                       <option value="other">其它建议</option>
-                    </select>
+                    </ViSelect>
                   </label>
 
                   <label className="stack-sm" htmlFor="feedback-source-kind">
                     <span className="field-label">来源类型</span>
-                    <select
+                    <ViSelect
                       id="feedback-source-kind"
-                      className="text-input state-transition"
+                      label="来源类型"
                       value={feedbackType === "bug" ? "other" : feedbackSourceKind}
-                      onChange={(event) => setFeedbackSourceKind(event.target.value as AccountFeedbackSourceKind)}
+                      onValueChange={(value) => setFeedbackSourceKind(value as AccountFeedbackSourceKind)}
                       disabled={feedbackType === "bug"}
                     >
                       <option value="wechat">公众号</option>
                       <option value="website">网站</option>
                       <option value="other">其它</option>
-                    </select>
+                    </ViSelect>
                   </label>
 
                   <label className="stack-sm" htmlFor="feedback-source-name">

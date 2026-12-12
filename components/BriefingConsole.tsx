@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   MeResponse,
   PasswordLoginResponse,
@@ -160,13 +160,48 @@ export function BriefingConsole({
   const [codeRequested, setCodeRequested] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
   const [showPauseConfirm, setShowPauseConfirm] = useState(false);
-  const [authMessage, setAuthMessage] = useState("输入邮箱即可开始，mock 模式会直接返回验证码。");
+  const pauseDialog = useRef<HTMLElement>(null);
+  const [authMessage, setAuthMessage] = useState("登录后设置偏好，晨报将按北京时间定时送达。");
   const [authStatus, setAuthStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [preferences, setPreferences] = useState<UserBriefPreferences>(DEFAULT_PREFERENCES);
   const [sendQuota, setSendQuota] = useState<SendQuota>(DEFAULT_SEND_QUOTA);
   const [quotaStatus, setQuotaStatus] = useState<"idle" | "loading" | "failed">("idle");
   const [activeSendRunId, setActiveSendRunId] = useState("");
   const [activeSendStartedAt, setActiveSendStartedAt] = useState(0);
+
+  useEffect(() => {
+    if (!showPauseConfirm) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    pauseDialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
+
+    function handleDialogKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setShowPauseConfirm(false);
+      }
+      if (event.key !== "Tab") return;
+      const controls = pauseDialog.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+      if (!controls?.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleDialogKey);
+    return () => {
+      document.removeEventListener("keydown", handleDialogKey);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
+    };
+  }, [showPauseConfirm]);
 
   useEffect(() => {
     const storedToken = window.localStorage.getItem("newsyy.authToken") ?? "";
@@ -689,22 +724,44 @@ export function BriefingConsole({
       <UserNav statusLabel={environmentLabel} />
 
       <main className="landing-flow">
+        <div className="workspace-heading">
+          <div>
+            <h1>NewsYY</h1>
+            <p>每日晨报</p>
+          </div>
+          <time className="hero-date">{dateLabel} · 北京时间</time>
+        </div>
         <section className="hero-section">
           <div className="hero-copy">
-            <div className="hero-date">{dateLabel}</div>
-            <h1>
-              每天早上，邮箱里只出现<em>真正该看</em>的重点
-            </h1>
+            <span className="section-kicker">Daily Briefing</span>
+            <h2>{user ? "今日阅读计划" : "你的每日晨报"}</h2>
+            <div className="edition-topics" aria-label="晨报主题">
+              {selectedTopics.map((topic) => (
+                <span key={topic.key}>{topic.title}</span>
+              ))}
+            </div>
+            <div className="edition-schedule">
+              <div>
+                <span>每天送达 · 北京时间</span>
+                <strong>{preferences.scheduledSendTime || "08:00"}</strong>
+              </div>
+              <div>
+                <span>内容风格</span>
+                <strong>{describeContentStyle(preferences.contentStyle)}</strong>
+              </div>
+            </div>
             <p>
-              AI、全球要闻和体育等动态会被整理成一封轻量晨报。先留下邮箱，之后再用偏好把内容调成你想看的样子。
+              {user
+                ? preferences.preferenceSummary || "按你的主题与关键词筛选，整理近 24 小时的重点。"
+                : "AI、全球要闻、体育等主题，按阅读偏好汇成一封邮件。"}
             </p>
             <div className="hero-actions">
-              <a className="primary-button state-transition" href={user ? "#send" : "#signup"}>
-                {user ? "手动发送今日晨报" : "开始使用"}
+              <a className="secondary-button state-transition" href={user ? "/preferences" : "#sample"}>
+                {user ? "编辑阅读偏好" : "阅读晨报示例"}
               </a>
-              <a className="secondary-button state-transition" href="#sample">
-                查看示例
-              </a>
+              {user && (
+                <a className="primary-button state-transition" href="#send">发送今日晨报</a>
+              )}
             </div>
           </div>
 
@@ -737,7 +794,7 @@ export function BriefingConsole({
                 </p>
                 {showPauseConfirm ? (
                   <div className="modal-backdrop" role="presentation">
-                    <section className="panel confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+                    <section ref={pauseDialog} className="panel confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="pause-title">
                       <div className="section-heading">
                         <span className="section-kicker">Subscription</span>
                         <h2 id="pause-title" className="section-title">确认暂停订阅？</h2>
@@ -763,13 +820,22 @@ export function BriefingConsole({
                 ) : null}
               </>
             ) : (
-              <>
-                <h2>用邮箱开始</h2>
-                <p className="body-copy">可以用验证码登录，也可以在设置密码后直接用密码登录。</p>
+              <form
+                className="stack-md"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (authStatus === "loading") return;
+                  if (authMode === "password") void loginWithPassword();
+                  else if (codeRequested) void verifyLoginCode();
+                  else void requestLoginCode();
+                }}
+              >
+                <h2>登录 NewsYY</h2>
                 <div className="segmented-grid auth-mode-grid" role="group" aria-label="登录方式">
                   <button
                     className="segment-button state-transition"
                     data-active={authMode === "code"}
+                    aria-pressed={authMode === "code"}
                     type="button"
                     onClick={() => setAuthMode("code")}
                   >
@@ -778,6 +844,7 @@ export function BriefingConsole({
                   <button
                     className="segment-button state-transition"
                     data-active={authMode === "password"}
+                    aria-pressed={authMode === "password"}
                     type="button"
                     onClick={() => setAuthMode("password")}
                   >
@@ -790,6 +857,7 @@ export function BriefingConsole({
                     id="auth-email"
                     className="text-input state-transition"
                     type="email"
+                    required
                     value={authEmail}
                     onChange={(event) => setAuthEmail(event.target.value)}
                     placeholder="name@example.com"
@@ -803,6 +871,9 @@ export function BriefingConsole({
                       id="auth-code"
                       className="text-input state-transition"
                       inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
                       value={loginCode}
                       onChange={(event) => setLoginCode(event.target.value)}
                       placeholder="6 位数字"
@@ -816,6 +887,7 @@ export function BriefingConsole({
                       id="auth-password"
                       className="text-input state-transition"
                       type="password"
+                      required
                       value={loginPassword}
                       onChange={(event) => setLoginPassword(event.target.value)}
                       placeholder="已设置的登录密码"
@@ -826,8 +898,9 @@ export function BriefingConsole({
                 <div className="button-row">
                   <button
                     className="primary-button state-transition"
-                    type="button"
-                    onClick={authMode === "password" ? loginWithPassword : codeRequested ? verifyLoginCode : requestLoginCode}
+                    type="submit"
+                    disabled={authStatus === "loading"}
+                    aria-busy={authStatus === "loading"}
                   >
                     {authStatus === "loading"
                       ? "处理中"
@@ -838,36 +911,17 @@ export function BriefingConsole({
                           : "获取验证码"}
                   </button>
                   {authMode === "code" && codeRequested ? (
-                    <button className="secondary-button state-transition" type="button" onClick={requestLoginCode}>
+                    <button className="secondary-button state-transition" type="button" onClick={requestLoginCode} disabled={authStatus === "loading"}>
                       重新获取
                     </button>
-                  ) : (
-                    <a className="secondary-button state-transition" href="#sample">
-                      先看效果
-                    </a>
-                  )}
+                  ) : null}
                 </div>
-                <p className="helper-text" data-status={authStatus === "failed" ? "error" : "idle"}>
+                <p className="helper-text" role="status" data-status={authStatus === "failed" ? "error" : "idle"}>
                   {authStatus === "loading" ? "处理中..." : authMessage}
                 </p>
-              </>
+              </form>
             )}
           </section>
-        </section>
-
-        <section className="value-strip" aria-label="产品能力">
-          <div>
-            <strong>3 分钟读完</strong>
-            <span>先摘要，再细节</span>
-          </div>
-          <div>
-            <strong>可定制偏好</strong>
-            <span>细主题、分层关键词、风格</span>
-          </div>
-          <div>
-            <strong>可追踪记录</strong>
-            <span>发送、失败、重发都有日志</span>
-          </div>
         </section>
 
         {user ? (
@@ -876,8 +930,7 @@ export function BriefingConsole({
               <div className="workspace-card-main">
                 <div className="section-heading">
                   <span className="section-kicker">Preferences</span>
-                  <h2 className="section-title">偏好问卷已独立成页</h2>
-                  <p className="body-copy">偏好设置现在按主题一页一页选择：先选大方向，再逐页选择板块和关键词。</p>
+                  <h2 className="section-title">我的阅读偏好</h2>
                 </div>
                 <div className="preference-summary-grid">
                   <Detail label="当前主题" value={selectedTopics.map((topic) => topic.title).join("，") || "未设置"} />
@@ -885,13 +938,10 @@ export function BriefingConsole({
                   <Detail label="内容风格" value={describeContentStyle(preferences.contentStyle)} />
                   <Detail label="定时发送" value={`每天 ${preferences.scheduledSendTime || "08:00"} 北京时间自动发送`} />
                 </div>
-                <div className="preference-visual" aria-hidden="true">
-                  <img src="/assets/brief-preferences.png" alt="" />
-                </div>
               </div>
               <div className="button-row workspace-card-actions">
                 <a className="primary-button state-transition" href="/preferences">
-                  打开偏好问卷
+                  编辑阅读偏好
                 </a>
                 <a className="secondary-button state-transition" href="/history">
                   查看发送记录
@@ -953,7 +1003,7 @@ export function BriefingConsole({
                       <span className="progress-step-badge">{index + 1}</span>
                       <div>
                         <p className="progress-step-title">{step.copy}</p>
-                        <p className="progress-step-copy">{step.state}</p>
+                        <p className="progress-step-copy">{{ pending: "等待处理", active: "处理中", done: "已完成", failed: "失败" }[step.state]}</p>
                       </div>
                     </li>
                   ))}
@@ -972,13 +1022,9 @@ export function BriefingConsole({
         <section className="glass-panel brief-preview outcome-preview stack-md" id="sample">
           <div className="outcome-header">
             <div className="section-heading">
-              <span className="section-kicker">Outcome</span>
-              <h2 className="section-title">{result?.ok ? "最近一次晨报" : "优秀成果预览"}</h2>
+              <span className="section-kicker">Reading</span>
+              <h2 className="section-title">{result?.ok && result.status === "sent" ? "最近一次晨报" : "晨报示例"}</h2>
               <p className="body-copy">{brief.openingSummary}</p>
-            </div>
-            <div className="outcome-stamp">
-              <span>3</span>
-              <strong>columns</strong>
             </div>
           </div>
 
@@ -1002,9 +1048,9 @@ export function BriefingConsole({
                         <OptionalItemNote label="主编判断" value={item.editorView} />
                         <OptionalItemNote label="后续观察" value={item.futureWatch} />
                       </div>
-                      <a href={item.sourceUrl} target="_blank" rel="noreferrer">
-                        {item.sourceName ?? "查看来源"}
-                      </a>
+                      {/^https?:\/\//i.test(item.sourceUrl) ? (
+                        <a href={item.sourceUrl} target="_blank" rel="noreferrer">{item.sourceName ?? "查看来源"}</a>
+                      ) : <span className="meta-text">示例内容</span>}
                     </li>
                   ))}
                 </ol>
@@ -1012,7 +1058,7 @@ export function BriefingConsole({
             ))}
           </div>
 
-          <div className="status-message" data-status="success">
+          <div className="sample-note">
             今日重点：{brief.finalTakeaway}
           </div>
         </section>

@@ -180,7 +180,7 @@ export function HistoryConsole({ apiBaseUrl }: { apiBaseUrl: string }) {
         <section className="panel history-list-panel stack-md">
           <div className="stack-sm">
             <p className="meta-text">发送历史</p>
-            <h1 className="section-title">历史发送</h1>
+            <h2 className="section-title">历史发送</h2>
             <p className="body-copy">{message}</p>
           </div>
 

@@ -1,8 +1,7 @@
 import { BriefingConsole } from "@/components/BriefingConsole";
-import {
-  getAppEnvironmentLabel,
-  getPublicApiBaseUrl,
-} from "@/lib/config/env";
+import { getAppEnvironmentLabel, getPublicApiBaseUrl } from "@/lib/config/env";
+
+export const dynamic = "force-dynamic";
 
 export default function HomePage() {
   const dateLabel = new Intl.DateTimeFormat("zh-CN", {

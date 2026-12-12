@@ -1,47 +1,51 @@
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url("/assets/fonts/bricolage-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url("/assets/fonts/manrope-latin.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light;
-
-  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
-  --font-sans: "IBM Plex Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
-
-  --color-ink-950: #17110d;
-  --color-ink-800: #332820;
-  --color-ink-600: #66584b;
-  --color-ink-400: #9b8e7c;
-
-  --color-paper-50: #f4ead8;
-  --color-paper-100: #eadcc5;
-  --color-paper-200: #d8c5a8;
-
-  --color-mist-50: #f7f0e3;
-  --color-mist-100: #e6d8c0;
-  --color-mist-200: #cbb895;
-  --color-mist-300: #ad9672;
-
-  --color-tech: #7a1f2d;
-  --color-tech-soft: #f1dce0;
-  --color-world: #53623e;
-  --color-world-soft: #e5ead6;
-  --color-football: #a05a24;
-  --color-football-soft: #f0dfcb;
-
-  --color-warning: #ad6b00;
-  --color-warning-soft: #fff2d8;
+  --font-display:
+    "Bricolage Grotesque", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-sans: "Manrope", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "Manrope", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --color-brand: #36e0bb;
+  --color-ink-950: #111111;
+  --color-ink-800: #111111;
+  --color-ink-600: #444444;
+  --color-ink-400: #444444;
+  --color-paper-50: #ffffff;
+  --color-tech: #007b70;
+  --color-tech-soft: #d7fff4;
+  --color-world: #007b70;
+  --color-world-soft: #d7fff4;
+  --color-football: #111111;
+  --color-football-soft: #eeeeee;
+  --color-warning: #785400;
+  --color-warning-soft: #fff5d6;
   --color-danger: #b42318;
-  --color-danger-soft: #fee9e7;
-  --color-success: #147a4f;
-  --color-success-soft: #e6f5ee;
-
-  --surface-page: #f4ead8;
-  --surface-panel: rgb(255 249 238 / 0.88);
-  --surface-muted: rgb(232 218 195 / 0.62);
-  --text-primary: var(--color-ink-950);
-  --text-secondary: var(--color-ink-600);
-  --text-muted: var(--color-ink-400);
-  --border-subtle: rgb(85 68 52 / 0.14);
-  --border-strong: rgb(85 68 52 / 0.28);
-
+  --color-danger-soft: #fff0ee;
+  --color-success: #00664f;
+  --color-success-soft: #d7fff4;
+  --surface-page: var(--color-brand);
+  --surface-panel: #ffffff;
+  --surface-muted: #f3f5f4;
+  --text-primary: #111111;
+  --text-secondary: #444444;
+  --text-muted: #444444;
+  --border-subtle: #b9bfbc;
+  --border-strong: #111111;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -52,194 +56,132 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
   --space-16: 4rem;
-
-  --radius-xs: 0.25rem;
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-pill: 999px;
-
-  --shadow-panel: 0 26px 70px rgb(40 26 16 / 0.11);
-  --shadow-focus: 0 0 0 3px rgb(122 31 45 / 0.22);
-
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-pill: 0;
   --duration-fast: 120ms;
-  --duration-base: 180ms;
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-
-  --container-max: 76rem;
+  --duration-base: 160ms;
+  --container-max: 72.5rem;
   --control-height: 2.75rem;
-  --header-height: 3.5rem;
 }
 
 * {
   box-sizing: border-box;
 }
-
 html {
   min-width: 320px;
   background: var(--surface-page);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  font-weight: 500;
   text-rendering: optimizeLegibility;
 }
-
 body {
   margin: 0;
-  background:
-    linear-gradient(90deg, rgb(23 17 13 / 0.035) 1px, transparent 1px),
-    linear-gradient(180deg, rgb(23 17 13 / 0.028) 1px, transparent 1px),
-    linear-gradient(135deg, #f4ead8 0%, #f8f0e3 48%, #eadcc5 100%),
-    var(--surface-page);
-  background-size: 28px 28px, 28px 28px, auto;
-  color: var(--text-primary);
+  background: var(--surface-page);
 }
-
 button,
 input,
 textarea,
 select {
   font: inherit;
 }
-
+button,
+input,
+textarea,
+select,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
 button {
   min-height: var(--control-height);
 }
-
 a {
   color: var(--color-tech);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.18em;
+  text-underline-offset: 0.2em;
 }
-
+img {
+  max-width: 100%;
+}
+button,
+a {
+  touch-action: manipulation;
+}
 :focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
+  outline: 3px solid #111111;
+  outline-offset: 4px;
 }
-
 ::selection {
-  background: var(--color-warning-soft);
-  color: var(--color-ink-950);
+  background: #111111;
+  color: #36e0bb;
 }
-
 .app-shell {
-  width: min(100% - 2rem, var(--container-max));
+  width: min(100% - 40px, var(--container-max));
   margin-inline: auto;
 }
-
-.console-grid {
-  display: grid;
-  gap: var(--space-6);
-}
-
 .panel,
 .glass-panel {
-  background:
-    linear-gradient(180deg, rgb(255 249 238 / 0.88), rgb(246 235 216 / 0.74));
-  border: 1px solid rgb(85 68 52 / 0.15);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-panel);
+  background: #ffffff;
+  border: 2px solid #111111;
 }
-
-@supports (backdrop-filter: blur(16px)) {
-  .panel,
-  .glass-panel {
-    backdrop-filter: blur(18px) saturate(1.2);
-  }
-}
-
 .section-title {
   margin: 0;
   font-family: var(--font-display);
   font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0;
+  font-weight: 800;
+  line-height: 1.4;
 }
-
 .body-copy {
   color: var(--text-secondary);
-  font-size: 1rem;
-  line-height: 1.7;
+  font-size: 0.9375rem;
+  line-height: 1.75;
 }
-
 .meta-text {
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.45;
-}
-
-.category-label {
-  align-items: center;
-  background: var(--color-tech-soft);
-  border-radius: var(--radius-pill);
-  color: var(--color-tech);
-  display: inline-flex;
+  color: var(--text-secondary);
   font-size: 0.75rem;
-  font-weight: 700;
-  gap: var(--space-2);
-  line-height: 1;
-  padding: 0.375rem 0.625rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
 }
-
-.category-label[data-category="tech"] {
-  background: var(--color-tech-soft);
-  color: var(--color-tech);
+.category-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  background: var(--color-brand);
+  color: #111111;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  padding: 4px 10px;
 }
-
-.category-label[data-category="world"] {
-  background: var(--color-world-soft);
-  color: var(--color-world);
-}
-
-.category-label[data-category="football"] {
-  background: var(--color-football-soft);
-  color: var(--color-football);
-}
-
 .status-message {
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  padding: var(--space-3) var(--space-4);
+  border: 1px solid #111111;
+  padding: 12px 16px;
+  font-size: 0.875rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
 }
-
 .status-message[data-status="success"] {
   background: var(--color-success-soft);
-  border-color: rgb(20 122 79 / 0.3);
   color: var(--color-success);
 }
-
 .status-message[data-status="warning"] {
   background: var(--color-warning-soft);
-  border-color: rgb(173 107 0 / 0.3);
   color: var(--color-warning);
 }
-
 .status-message[data-status="error"] {
   background: var(--color-danger-soft);
-  border-color: rgb(180 35 24 / 0.3);
   color: var(--color-danger);
 }
-
-@media (min-width: 640px) {
+.state-transition {
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+}
+@media (max-width: 500px) {
   .app-shell {
-    width: min(100% - 3rem, var(--container-max));
-  }
-}
-
-@media (min-width: 1024px) {
-  .console-grid {
-    grid-template-columns: minmax(18rem, 0.8fr) minmax(0, 1.4fr);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .state-transition {
-    transition:
-      background-color var(--duration-base) var(--ease-standard),
-      border-color var(--duration-base) var(--ease-standard),
-      color var(--duration-base) var(--ease-standard),
-      opacity var(--duration-base) var(--ease-standard),
-      transform var(--duration-base) var(--ease-standard);
+    width: calc(100% - 20px);
   }
 }
